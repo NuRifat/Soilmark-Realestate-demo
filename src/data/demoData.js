@@ -1,6 +1,6 @@
 export const MODULES = [
   { id: 'dashboard', label: 'Dashboard' },
-  { id: 'lands', label: 'Land Projects' },
+  { id: 'lands', label: 'Projects' },
   { id: 'shareholders', label: 'Shareholders & Dues' },
   { id: 'phases', label: 'Construction Phases' },
   { id: 'materials', label: 'Materials & Suppliers' },
@@ -480,14 +480,14 @@ export const INITIAL_TRANSACTIONS = [
 ];
 
 export const INITIAL_LEADS = [
-  { id: 'ld1', name: 'Ariful Islam', phone: '01755-102030', landId: 'l1', sharesInterested: 2, stage: 'Negotiating', ownerId: 'u4', note: 'Wants 3rd floor corner flat' },
-  { id: 'ld2', name: 'Tanvir Hossain', phone: '01855-405060', landId: 'l2', sharesInterested: 1, stage: 'Site Visit', ownerId: 'u4', note: 'Visit scheduled Friday' },
-  { id: 'ld3', name: 'Mehedi Hasan', phone: '01955-708090', landId: 'l3', sharesInterested: 1, stage: 'New', ownerId: 'u4', note: 'Asking for Lakefront remaining flat' },
-  { id: 'ld4', name: 'Shaila Parvin', phone: '01655-112233', landId: 'l2', sharesInterested: 2, stage: 'Contacted', ownerId: 'u5', note: 'Requested brochure' },
-  { id: 'ld5', name: 'Kamrul Hasan', phone: '01766-998877', landId: 'l1', sharesInterested: 3, stage: 'Won', ownerId: 'u5', note: 'Booked 3 shares' },
-  { id: 'ld6', name: 'Mizanur Rahman', phone: '01711-998811', landId: 'l5', sharesInterested: 2, stage: 'Site Visit', ownerId: 'u6', note: 'Interested in Horizon 2nd floor' },
-  { id: 'ld7', name: 'Nayeem Chowdhury', phone: '01822-334499', landId: 'l4', sharesInterested: 1, stage: 'Negotiating', ownerId: 'u6', note: 'Asking for Gardenia ready flat' },
-  { id: 'ld8', name: 'Roksana Begum', phone: '01911-220033', landId: 'l6', sharesInterested: 1, stage: 'Lost', ownerId: 'u4', note: 'Budget mismatch' },
+  { id: 'ld1', name: 'Ariful Islam', phone: '01755-102030', landId: 'l1', service: 'Green Valley (2 Shares)', sharesInterested: 2, budget: '10L - 12L', priority: 'High', stage: 'Negotiating', ownerId: 'u4', date: '2026-12-15', note: 'Wants 3rd floor corner flat' },
+  { id: 'ld2', name: 'Tanvir Hossain', phone: '01855-405060', landId: 'l2', service: 'Skyview Plot (1 Share)', sharesInterested: 1, budget: '7.5L', priority: 'Medium', stage: 'Site Visit', ownerId: 'u4', date: '2026-12-15', note: 'Visit scheduled Friday' },
+  { id: 'ld3', name: 'Mehedi Hasan', phone: '01955-708090', landId: 'l3', service: 'Lakefront Ready Flat', sharesInterested: 1, budget: '58L', priority: 'Set', stage: 'New', ownerId: 'u4', date: '2026-12-15', note: 'Asking for Lakefront remaining flat' },
+  { id: 'ld4', name: 'Shaila Parvin', phone: '01655-112233', landId: 'l2', service: 'Skyview Plot (2 Shares)', sharesInterested: 2, budget: '15L', priority: 'Medium', stage: 'Contacted', ownerId: 'u5', date: '2026-12-14', note: 'Requested brochure & floor plan' },
+  { id: 'ld5', name: 'Kamrul Hasan', phone: '01766-998877', landId: 'l1', service: 'Green Valley (3 Shares)', sharesInterested: 3, budget: '15L', priority: 'High', stage: 'Won', ownerId: 'u5', date: '2026-12-14', note: 'Booked 3 shares' },
+  { id: 'ld6', name: 'Mizanur Rahman', phone: '01711-998811', landId: 'l5', service: 'Horizon (2 Shares)', sharesInterested: 2, budget: '11L', priority: 'Medium', stage: 'Site Visit', ownerId: 'u6', date: '2026-12-14', note: 'Interested in Horizon 2nd floor' },
+  { id: 'ld7', name: 'Nayeem Chowdhury', phone: '01822-334499', landId: 'l4', service: 'Gardenia Ready Flat', sharesInterested: 1, budget: '60L', priority: 'High', stage: 'Negotiating', ownerId: 'u6', date: '2026-12-12', note: 'Asking for Gardenia ready flat' },
+  { id: 'ld8', name: 'Roksana Begum', phone: '01911-220033', landId: 'l6', service: 'Crescent Flat', sharesInterested: 1, budget: '38L', priority: 'Low', stage: 'Lost', ownerId: 'u4', date: '2026-12-10', note: 'Budget mismatch' },
 ];
 
 export const INITIAL_ACTIVITY_LOG = [

@@ -8,6 +8,8 @@ import {
   Eye,
   ChevronDown,
   ChevronUp,
+  Receipt,
+  Wallet,
 } from 'lucide-react';
 import {
   fmt,
@@ -387,6 +389,27 @@ export default function LandsView({
     );
   };
 
+  const openProjectAtSection = (land, section) => {
+    setSelectedLandId(land.id);
+    setActiveCompletedPhaseId(null);
+    const projPhases = phases.filter((p) => p.landId === land.id);
+    if (section === 'cost' && projPhases.length > 0) {
+      setExpandedPhases({ [projPhases[0].id]: true });
+      setPhaseViewTab({ [projPhases[0].id]: 'cost' });
+      setTimeout(() => {
+        document.getElementById('project-costing')?.scrollIntoView({ behavior: 'smooth' });
+      }, 60);
+    } else if (section === 'collection') {
+      if (projPhases.length > 0) {
+        setExpandedPhases({ [projPhases[0].id]: true });
+        setPhaseViewTab({ [projPhases[0].id]: 'contrib' });
+      }
+      setTimeout(() => {
+        document.getElementById('project-collection')?.scrollIntoView({ behavior: 'smooth' });
+      }, 60);
+    }
+  };
+
   // Project Detail View
   if (selectedLand) {
     const units = getProjectUnitBreakdown(selectedLand, shareholders, companyFlatSales);
@@ -575,7 +598,7 @@ export default function LandsView({
         </div>
 
         {/* Investors / Shareholders Full Accounting */}
-        <div className="panel">
+        <div className="panel" id="project-collection">
           <div className="panel-header">
             <div className="panel-title">Investors & Shareholders Accounting ({projectHolders.length})</div>
           </div>
@@ -641,7 +664,7 @@ export default function LandsView({
         </div>
 
         {/* Phase-Wise Costing, Estimate vs Actual & Raw Materials */}
-        <div className="panel">
+        <div className="panel" id="project-costing">
           <div className="panel-header">
             <div className="panel-title">
               Phase-Wise Costing, Estimate vs Actual & Raw Materials ({projectPhases.length} Phases)
@@ -928,7 +951,7 @@ export default function LandsView({
             <div key={l.id} className="project-card">
               <img
                 className="project-card-img"
-                src={`/projects/${(idx % 6) + 1}.svg`}
+                src={`/projects/bldg${(idx % 6) + 1}.jpg`}
                 alt={l.name}
               />
               <div className="project-card-body">
@@ -978,46 +1001,25 @@ export default function LandsView({
                   </span>
                 </div>
 
-                <div
-                  className="project-card-footer"
-                  style={!canEdit ? { gridTemplateColumns: '1fr' } : undefined}
-                >
+                <div className="project-card-footer">
                   <button
                     className="btn btn-sm btn-primary"
-                    onClick={() => {
-                      setSelectedLandId(l.id);
-                      setActiveCompletedPhaseId(null);
-                    }}
+                    onClick={() => openProjectAtSection(l, 'details')}
                   >
                     <Eye size={13} /> Details
                   </button>
-                  {canEdit && (
-                    l.status === 'Running' ? (
-                      <button
-                        className="btn btn-sm btn-green"
-                        disabled={u.companyRemaining === 0}
-                        onClick={() => {
-                          setSellLand(l);
-                          setSellForm((f) => ({
-                            ...f,
-                            shareholderId: shareholders[0]?.id || '',
-                            shares: 1,
-                            paid: Math.min(l.sharePrice, 200000),
-                          }));
-                        }}
-                      >
-                        <ShoppingBag size={13} /> Sell Share
-                      </button>
-                    ) : (
-                      <button
-                        className="btn btn-sm"
-                        disabled={u.companyRemaining === 0}
-                        onClick={() => openCompanyFlatModal(l, '')}
-                      >
-                        <Building2 size={13} /> Sell Flat
-                      </button>
-                    )
-                  )}
+                  <button
+                    className="btn btn-sm"
+                    onClick={() => openProjectAtSection(l, 'cost')}
+                  >
+                    <Receipt size={13} /> Cost
+                  </button>
+                  <button
+                    className="btn btn-sm btn-green"
+                    onClick={() => openProjectAtSection(l, 'collection')}
+                  >
+                    <Wallet size={13} /> Collection
+                  </button>
                 </div>
               </div>
             </div>

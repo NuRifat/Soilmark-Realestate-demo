@@ -45,7 +45,7 @@ import CrmView from './components/CrmView';
 import RolesView from './components/RolesView';
 import ActivityView from './components/ActivityView';
 
-const STORAGE_KEY = 'soilmark_data_v4';
+const STORAGE_KEY = 'soilmark_data_v5';
 
 const ICONS = {
   dashboard: LayoutDashboard,
@@ -544,6 +544,13 @@ export default function App() {
     });
   };
 
+  const handleUpdateLeadPriority = (leadId, priority) => {
+    setState((prev) => ({
+      ...prev,
+      leads: prev.leads.map((l) => (l.id === leadId ? { ...l, priority } : l)),
+    }));
+  };
+
   const handleAddRole = ({ name, permissions }) => {
     const newRole = { id: 'r' + Date.now(), name, permissions };
     setState((prev) => ({
@@ -779,6 +786,7 @@ export default function App() {
               currentUser={currentUser}
               onAddLead={handleAddLead}
               onUpdateStage={handleUpdateLeadStage}
+              onUpdatePriority={handleUpdateLeadPriority}
             />
           )}
 
