@@ -12,6 +12,8 @@ import {
   History,
   RotateCcw,
   LogOut,
+  Menu,
+  X,
 } from 'lucide-react';
 import {
   MODULES,
@@ -92,6 +94,7 @@ export default function App() {
   const [currentUserId, setCurrentUserId] = useState('u1');
   const [loggedIn, setLoggedIn] = useState(true);
   const [activeTab, setActiveTab] = useState('dashboard');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     try {
@@ -627,10 +630,24 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-title">SOILMARK</div>
-          <div className="brand-sub">Real Estate Ltd</div>
+      <div
+        className={`sidebar-backdrop ${mobileMenuOpen ? 'open' : ''}`}
+        onClick={() => setMobileMenuOpen(false)}
+      />
+      <aside className={`sidebar ${mobileMenuOpen ? 'open' : ''}`}>
+        <div className="brand" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div>
+            <div className="brand-title">SOILMARK</div>
+            <div className="brand-sub">Real Estate Ltd</div>
+          </div>
+          <button
+            type="button"
+            className="mobile-menu-btn"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-label="Close menu"
+          >
+            <X size={16} />
+          </button>
         </div>
         <nav className="nav-list">
           {allowedModules.map((m) => {
@@ -639,7 +656,10 @@ export default function App() {
               <button
                 key={m.id}
                 className={`nav-item ${activeTab === m.id ? 'active' : ''}`}
-                onClick={() => setActiveTab(m.id)}
+                onClick={() => {
+                  setActiveTab(m.id);
+                  setMobileMenuOpen(false);
+                }}
               >
                 <Icon size={16} />
                 <span>{m.label}</span>
@@ -655,9 +675,19 @@ export default function App() {
 
       <div className="main-area">
         <header className="topbar">
-          <div className="topbar-title">{activeTitle}</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+            <button
+              type="button"
+              className="mobile-menu-btn"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open menu"
+            >
+              <Menu size={18} />
+            </button>
+            <div className="topbar-title">{activeTitle}</div>
+          </div>
           <div className="topbar-right">
-            <span className="text-muted" style={{ fontSize: 12 }}>User:</span>
+            <span className="text-muted topbar-user-label" style={{ fontSize: 12 }}>User:</span>
             <select
               className="select"
               value={currentUser.id}

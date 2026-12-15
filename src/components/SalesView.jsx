@@ -73,7 +73,7 @@ export default function SalesView({
 
   return (
     <div>
-      <div className="kpi-grid-3" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+      <div className="kpi-grid-4">
         <div className="kpi-card">
           <div className="kpi-value">{totalRemaining}</div>
           <div className="kpi-label">Company Flats / Shares Remaining</div>
