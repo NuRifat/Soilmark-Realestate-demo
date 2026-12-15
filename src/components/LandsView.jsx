@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
-import { Plus, ShoppingBag, ArrowLeft, Check } from 'lucide-react';
-import { fmt, getLandSoldShares, getProjectDues } from '../utils/calculations';
+import { Plus, ShoppingBag, ArrowLeft, Check, Building2 } from 'lucide-react';
+import {
+  fmt,
+  buildFloorGrid,
+  getProjectDues,
+  getProjectUnitBreakdown,
+} from '../utils/calculations';
 
 const STAGES = [
   { id: 1, label: 'Land Sale to Shareholders' },
@@ -11,24 +16,33 @@ const STAGES = [
 export default function LandsView({
   lands,
   shareholders,
+  companyFlatSales,
+  users,
   phases,
   phasePayments,
   bankAccounts,
   canEdit,
   onAddLand,
   onSellShare,
+  onSellCompanyFlat,
   onUpdateProjectStage,
 }) {
   const [subTab, setSubTab] = useState('all'); // 'all' | 'Running' | 'Completed'
   const [selectedLandId, setSelectedLandId] = useState(null);
   const [showAddLand, setShowAddLand] = useState(false);
   const [sellLand, setSellLand] = useState(null);
+  const [sellFlatModal, setSellFlatModal] = useState(null); // { land, unitCode }
+
+  const salesmen = users.filter((u) => u.roleId === 'salesman' || u.roleId === 'admin');
 
   const [landForm, setLandForm] = useState({
     name: '',
     location: '',
-    totalShares: 16,
+    landArea: '6 Katha',
+    floors: 4,
+    unitsPerFloor: 4,
     sharePrice: 500000,
+    flatSellPrice: 4800000,
     status: 'Running',
   });
 
@@ -43,6 +57,15 @@ export default function LandsView({
     accountId: bankAccounts[0]?.id || 'b1',
   });
 
+  const [flatForm, setFlatForm] = useState({
+    buyerName: '',
+    buyerPhone: '',
+    price: 5000000,
+    paid: 5000000,
+    salesmanId: salesmen[0]?.id || 'u4',
+    accountId: bankAccounts[0]?.id || 'b1',
+  });
+
   const filteredLands = subTab === 'all'
     ? lands
     : lands.filter((l) => l.status === subTab);
@@ -52,25 +75,41 @@ export default function LandsView({
   const handleCreateLand = (e) => {
     e.preventDefault();
     if (!landForm.name.trim()) return;
+    const floors = Number(landForm.floors) || 4;
+    const unitsPerFloor = Number(landForm.unitsPerFloor) || 4;
+    const totalShares = floors * unitsPerFloor;
     onAddLand({
       name: landForm.name.trim(),
       location: landForm.location.trim() || 'Dhaka',
-      totalShares: Number(landForm.totalShares) || 10,
+      landArea: landForm.landArea.trim() || '5 Katha',
+      buildingPlan: `${floors} Floors · ${totalShares} Flats`,
+      floors,
+      unitsPerFloor,
+      totalShares,
       sharePrice: Number(landForm.sharePrice) || 500000,
+      flatSellPrice: Number(landForm.flatSellPrice) || 4800000,
       status: landForm.status,
       stage: landForm.status === 'Completed' ? 3 : 1,
     });
-    setLandForm({ name: '', location: '', totalShares: 16, sharePrice: 500000, status: 'Running' });
+    setLandForm({
+      name: '',
+      location: '',
+      landArea: '6 Katha',
+      floors: 4,
+      unitsPerFloor: 4,
+      sharePrice: 500000,
+      flatSellPrice: 4800000,
+      status: 'Running',
+    });
     setShowAddLand(false);
   };
 
   const handleSellSubmit = (e) => {
     e.preventDefault();
     if (!sellLand) return;
-    const sold = getLandSoldShares(sellLand.id, shareholders);
-    const avail = sellLand.totalShares - sold;
+    const units = getProjectUnitBreakdown(sellLand, shareholders, companyFlatSales);
     const reqShares = Number(sellForm.shares) || 1;
-    if (reqShares <= 0 || reqShares > avail) return;
+    if (reqShares <= 0 || reqShares > units.companyRemaining) return;
 
     onSellShare({
       land: sellLand,
@@ -86,10 +125,38 @@ export default function LandsView({
     setSellLand(null);
   };
 
-  // Project Detail View with 3-Stage Timeline
+  const handleFlatSellSubmit = (e) => {
+    e.preventDefault();
+    if (!sellFlatModal || !flatForm.buyerName.trim()) return;
+    onSellCompanyFlat({
+      land: sellFlatModal.land,
+      unitCode: sellFlatModal.unitCode,
+      buyerName: flatForm.buyerName.trim(),
+      buyerPhone: flatForm.buyerPhone.trim() || '-',
+      price: Number(flatForm.price) || 0,
+      paid: Number(flatForm.paid) || 0,
+      salesmanId: flatForm.salesmanId,
+      accountId: flatForm.accountId,
+    });
+    setSellFlatModal(null);
+  };
+
+  const openCompanyFlatModal = (land, unitCode = '') => {
+    setSellFlatModal({ land, unitCode });
+    setFlatForm({
+      buyerName: '',
+      buyerPhone: '',
+      price: land.flatSellPrice || 5000000,
+      paid: land.flatSellPrice || 5000000,
+      salesmanId: salesmen[0]?.id || 'u4',
+      accountId: bankAccounts[0]?.id || 'b1',
+    });
+  };
+
+  // Project Detail View with 3-Stage Timeline + Floor-by-Floor Visual Grid
   if (selectedLand) {
-    const sold = getLandSoldShares(selectedLand.id, shareholders);
-    const avail = Math.max(0, selectedLand.totalShares - sold);
+    const units = getProjectUnitBreakdown(selectedLand, shareholders, companyFlatSales);
+    const floorRows = buildFloorGrid(selectedLand, shareholders, companyFlatSales);
     const dues = getProjectDues(selectedLand, shareholders, phases, phasePayments);
     const projectHolders = shareholders.filter((sh) =>
       sh.holdings.some((h) => h.landId === selectedLand.id)
@@ -100,26 +167,36 @@ export default function LandsView({
 
     return (
       <div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
           <button className="btn" onClick={() => setSelectedLandId(null)}>
             <ArrowLeft size={14} /> Back to Land Projects
           </button>
-          {canEdit && !isCompleted && avail > 0 && (
-            <button
-              className="btn btn-green"
-              onClick={() => {
-                setSellLand(selectedLand);
-                setSellForm((f) => ({
-                  ...f,
-                  shareholderId: shareholders[0]?.id || '',
-                  shares: 1,
-                  paid: Math.min(selectedLand.sharePrice, 200000),
-                }));
-              }}
-            >
-              <ShoppingBag size={14} /> Sell Share
-            </button>
-          )}
+          <div style={{ display: 'flex', gap: 8 }}>
+            {canEdit && !isCompleted && units.companyRemaining > 0 && (
+              <button
+                className="btn btn-primary"
+                onClick={() => {
+                  setSellLand(selectedLand);
+                  setSellForm((f) => ({
+                    ...f,
+                    shareholderId: shareholders[0]?.id || '',
+                    shares: 1,
+                    paid: Math.min(selectedLand.sharePrice, 200000),
+                  }));
+                }}
+              >
+                <ShoppingBag size={14} /> Sell Land Share
+              </button>
+            )}
+            {canEdit && units.companyRemaining > 0 && (
+              <button
+                className="btn btn-green"
+                onClick={() => openCompanyFlatModal(selectedLand, '')}
+              >
+                <Building2 size={14} /> Sell Company Flat
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Project Header & 3-Stage Timeline */}
@@ -131,7 +208,7 @@ export default function LandsView({
                 {selectedLand.location} · {selectedLand.landArea || '-'} · {selectedLand.buildingPlan || '-'}
               </div>
               <div className="text-muted" style={{ fontSize: 12, marginTop: 2 }}>
-                Share Price: {fmt(selectedLand.sharePrice)} · Shares: {sold}/{selectedLand.totalShares} Sold · Start: {selectedLand.startDate || '-'} · Handover: {selectedLand.handoverDate || '-'}
+                Share Price: {fmt(selectedLand.sharePrice)} · Company Flat Price: {fmt(selectedLand.flatSellPrice || 5000000)} · Start: {selectedLand.startDate || '-'} · Handover: {selectedLand.handoverDate || '-'}
               </div>
             </div>
             <span className={`badge ${isCompleted ? 'badge-green' : 'badge-sky'}`}>
@@ -163,7 +240,7 @@ export default function LandsView({
             </div>
 
             {canEdit && (
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 8, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 8, borderTop: '1px solid var(--border)', paddingTop: 12, flexWrap: 'wrap' }}>
                 {STAGES.map((st) => (
                   <button
                     key={st.id}
@@ -184,29 +261,120 @@ export default function LandsView({
           </div>
         </div>
 
+        {/* Visual Floor-by-Floor Flat Ownership & Availability */}
+        <div className="panel">
+          <div className="panel-header">
+            <div>
+              <div className="panel-title">Floor-by-Floor Flat Status ({units.totalUnits} Planned Flats)</div>
+              <div className="text-muted" style={{ fontSize: 12 }}>
+                Shareholder Booked: <strong>{units.shareholderBooked}</strong> · Company Sold: <strong>{units.companySold}</strong> · Company Remaining (Available): <strong>{units.companyRemaining}</strong>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 11 }}>
+              <span className="badge badge-sky">Shareholder Booked ({units.shareholderBooked})</span>
+              <span className="badge badge-green">Company Sold ({units.companySold})</span>
+              <span className="badge badge-gray">Company Available ({units.companyRemaining})</span>
+            </div>
+          </div>
+          <div className="panel-body">
+            <div className="floor-stack">
+              {floorRows.map((row) => (
+                <div key={row.floor} className="floor-row">
+                  <div className="floor-label">Floor {row.floor}</div>
+                  <div className="floor-units">
+                    {row.units.map((u) => (
+                      <div
+                        key={u.code}
+                        className={`flat-box ${u.status}`}
+                        onClick={() => {
+                          if (u.status === 'available' && canEdit) {
+                            openCompanyFlatModal(selectedLand, u.code);
+                          }
+                        }}
+                        title={u.status === 'available' ? 'Click to sell this company-owned flat' : u.owner}
+                      >
+                        <div className="flat-unit">
+                          <span>Flat {u.code}</span>
+                          <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--text-muted)' }}>
+                            {u.status === 'shareholder' ? 'Share' : u.status === 'company-sold' ? 'Sold' : 'Open'}
+                          </span>
+                        </div>
+                        <div className="flat-owner">{u.owner}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
         {/* Project Financial Summary */}
         <div className="stats-grid">
           <div className="stat-card green">
-            <div className="stat-label">Total Collected</div>
+            <div className="stat-label">Shareholder Collected</div>
             <div className="stat-value">{fmt(dues.landPaid + dues.phasePaid)}</div>
             <div className="stat-sub">Land: {fmt(dues.landPaid)} · Phases: {fmt(dues.phasePaid)}</div>
           </div>
           <div className="stat-card sky">
-            <div className="stat-label">Land Share Due</div>
-            <div className="stat-value">{fmt(dues.landDue)}</div>
-            <div className="stat-sub">Billed: {fmt(dues.landBilled)}</div>
+            <div className="stat-label">Company Flat Sales</div>
+            <div className="stat-value">
+              {fmt(units.companySales.reduce((s, c) => s + Number(c.paid), 0))}
+            </div>
+            <div className="stat-sub">{units.companySold} flat(s) sold by company</div>
           </div>
           <div className="stat-card sky">
-            <div className="stat-label">Phase Due</div>
-            <div className="stat-value">{fmt(dues.phaseDue)}</div>
-            <div className="stat-sub">Billed: {fmt(dues.phaseBilled)}</div>
-          </div>
-          <div className={`stat-card ${dues.totalDue > 0 ? 'red' : 'green'}`}>
-            <div className="stat-label">Total Project Due</div>
+            <div className="stat-label">Land + Phase Due</div>
             <div className="stat-value">{fmt(dues.totalDue)}</div>
-            <div className="stat-sub">{dues.totalDue > 0 ? 'Pending collection' : 'All clear'}</div>
+            <div className="stat-sub">Land: {fmt(dues.landDue)} · Phase: {fmt(dues.phaseDue)}</div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-label">Unsold Company Value</div>
+            <div className="stat-value">{fmt(units.companyRemaining * (selectedLand.flatSellPrice || 5000000))}</div>
+            <div className="stat-sub">{units.companyRemaining} remaining flat(s)</div>
           </div>
         </div>
+
+        {/* Company Flat Sales Table */}
+        {units.companySales.length > 0 && (
+          <div className="panel">
+            <div className="panel-header">
+              <div className="panel-title">Company-Owned Flats Sold ({units.companySales.length})</div>
+            </div>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Flat</th>
+                    <th>Buyer</th>
+                    <th>Phone</th>
+                    <th>Salesman</th>
+                    <th className="num">Price</th>
+                    <th className="num">Paid</th>
+                    <th className="num">Due</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {units.companySales.map((cs) => {
+                    const sm = users.find((u) => u.id === cs.salesmanId)?.name || '-';
+                    const due = Math.max(0, cs.price - cs.paid);
+                    return (
+                      <tr key={cs.id}>
+                        <td><strong>Flat {cs.unitCode}</strong></td>
+                        <td>{cs.buyerName}</td>
+                        <td className="text-muted">{cs.buyerPhone}</td>
+                        <td><span className="badge badge-sky">{sm}</span></td>
+                        <td className="num">{fmt(cs.price)}</td>
+                        <td className="num text-green">{fmt(cs.paid)}</td>
+                        <td className="num">{due > 0 ? <span className="text-red">{fmt(due)}</span> : '৳ 0'}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
 
         {/* Shareholders in this Project */}
         <div className="panel">
@@ -332,7 +500,9 @@ export default function LandsView({
           <div className="panel-title">
             {subTab === 'all' ? 'All Land Projects' : `${subTab} Projects`}
           </div>
-          <span className="text-muted" style={{ fontSize: 12 }}>Click any project to view details & timeline</span>
+          <span className="text-muted" style={{ fontSize: 12 }}>
+            Click any project to view floor-by-floor flats & timeline
+          </span>
         </div>
         <div className="table-wrap">
           <table>
@@ -342,16 +512,16 @@ export default function LandsView({
                 <th>Location</th>
                 <th>Status</th>
                 <th>Timeline Stage</th>
-                <th className="num">Share Price</th>
-                <th className="num">Sold / Total</th>
-                <th className="num">Available</th>
+                <th className="num">Total Flats</th>
+                <th className="num">Shareholder Booked</th>
+                <th className="num">Company Sold</th>
+                <th className="num">Company Remaining</th>
                 {canEdit && <th className="num">Action</th>}
               </tr>
             </thead>
             <tbody>
               {filteredLands.map((l) => {
-                const sold = getLandSoldShares(l.id, shareholders);
-                const avail = Math.max(0, l.totalShares - sold);
+                const u = getProjectUnitBreakdown(l, shareholders, companyFlatSales);
                 const stageLabel = STAGES.find((s) => s.id === (l.stage || 1))?.label || STAGES[0].label;
                 return (
                   <tr
@@ -367,26 +537,41 @@ export default function LandsView({
                       </span>
                     </td>
                     <td>{stageLabel}</td>
-                    <td className="num">{fmt(l.sharePrice)}</td>
-                    <td className="num">{sold} / {l.totalShares}</td>
-                    <td className="num"><span className="badge badge-green">{avail}</span></td>
+                    <td className="num">{u.totalUnits}</td>
+                    <td className="num"><span className="badge badge-sky">{u.shareholderBooked}</span></td>
+                    <td className="num"><span className="badge badge-green">{u.companySold}</span></td>
+                    <td className="num">
+                      <span className={`badge ${u.companyRemaining > 0 ? 'badge-amber' : 'badge-gray'}`}>
+                        {u.companyRemaining}
+                      </span>
+                    </td>
                     {canEdit && (
                       <td className="num" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          className="btn btn-sm btn-green"
-                          disabled={avail === 0 || l.status === 'Completed'}
-                          onClick={() => {
-                            setSellLand(l);
-                            setSellForm((f) => ({
-                              ...f,
-                              shareholderId: shareholders[0]?.id || '',
-                              shares: 1,
-                              paid: Math.min(l.sharePrice, 200000),
-                            }));
-                          }}
-                        >
-                          <ShoppingBag size={13} /> Sell Share
-                        </button>
+                        {l.status === 'Running' ? (
+                          <button
+                            className="btn btn-sm btn-green"
+                            disabled={u.companyRemaining === 0}
+                            onClick={() => {
+                              setSellLand(l);
+                              setSellForm((f) => ({
+                                ...f,
+                                shareholderId: shareholders[0]?.id || '',
+                                shares: 1,
+                                paid: Math.min(l.sharePrice, 200000),
+                              }));
+                            }}
+                          >
+                            <ShoppingBag size={13} /> Sell Share
+                          </button>
+                        ) : (
+                          <button
+                            className="btn btn-sm btn-primary"
+                            disabled={u.companyRemaining === 0}
+                            onClick={() => openCompanyFlatModal(l, '')}
+                          >
+                            <Building2 size={13} /> Sell Flat
+                          </button>
+                        )}
                       </td>
                     )}
                   </tr>
@@ -397,6 +582,7 @@ export default function LandsView({
         </div>
       </div>
 
+      {/* Add Land Modal */}
       {showAddLand && (
         <div className="modal-backdrop">
           <form className="modal" onSubmit={handleCreateLand}>
@@ -442,16 +628,30 @@ export default function LandsView({
               </div>
               <div className="form-grid">
                 <div className="form-field">
-                  <label className="form-label">Total Shares</label>
+                  <label className="form-label">Floors</label>
                   <input
                     className="input"
                     type="number"
                     min="1"
                     required
-                    value={landForm.totalShares}
-                    onChange={(e) => setLandForm({ ...landForm, totalShares: e.target.value })}
+                    value={landForm.floors}
+                    onChange={(e) => setLandForm({ ...landForm, floors: e.target.value })}
                   />
                 </div>
+                <div className="form-field">
+                  <label className="form-label">Flats per Floor</label>
+                  <input
+                    className="input"
+                    type="number"
+                    min="1"
+                    max="6"
+                    required
+                    value={landForm.unitsPerFloor}
+                    onChange={(e) => setLandForm({ ...landForm, unitsPerFloor: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div className="form-grid">
                 <div className="form-field">
                   <label className="form-label">Price per Share (৳)</label>
                   <input
@@ -461,6 +661,17 @@ export default function LandsView({
                     required
                     value={landForm.sharePrice}
                     onChange={(e) => setLandForm({ ...landForm, sharePrice: e.target.value })}
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="form-label">Completed Flat Price (৳)</label>
+                  <input
+                    className="input"
+                    type="number"
+                    min="1000"
+                    required
+                    value={landForm.flatSellPrice}
+                    onChange={(e) => setLandForm({ ...landForm, flatSellPrice: e.target.value })}
                   />
                 </div>
               </div>
@@ -473,6 +684,7 @@ export default function LandsView({
         </div>
       )}
 
+      {/* Sell Land Share Modal */}
       {sellLand && (
         <div className="modal-backdrop">
           <form className="modal" onSubmit={handleSellSubmit}>
@@ -539,13 +751,13 @@ export default function LandsView({
               <div className="form-grid">
                 <div className="form-field">
                   <label className="form-label">
-                    Shares (Avail: {sellLand.totalShares - getLandSoldShares(sellLand.id, shareholders)})
+                    Shares (Remaining: {getProjectUnitBreakdown(sellLand, shareholders, companyFlatSales).companyRemaining})
                   </label>
                   <input
                     className="input"
                     type="number"
                     min="1"
-                    max={sellLand.totalShares - getLandSoldShares(sellLand.id, shareholders)}
+                    max={getProjectUnitBreakdown(sellLand, shareholders, companyFlatSales).companyRemaining}
                     required
                     value={sellForm.shares}
                     onChange={(e) => setSellForm({ ...sellForm, shares: e.target.value })}
@@ -600,6 +812,96 @@ export default function LandsView({
             <div className="modal-footer">
               <button type="button" className="btn" onClick={() => setSellLand(null)}>Cancel</button>
               <button type="submit" className="btn btn-primary">Confirm Sale</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Sell Company-Owned Flat Modal */}
+      {sellFlatModal && (
+        <div className="modal-backdrop">
+          <form className="modal" onSubmit={handleFlatSellSubmit}>
+            <div className="modal-header">
+              <div className="modal-title">
+                Sell Company Flat — {sellFlatModal.land.name} {sellFlatModal.unitCode ? `(Flat ${sellFlatModal.unitCode})` : ''}
+              </div>
+              <button type="button" className="btn btn-sm" onClick={() => setSellFlatModal(null)}>Close</button>
+            </div>
+            <div className="modal-body">
+              <div className="form-grid">
+                <div className="form-field">
+                  <label className="form-label">Buyer Name</label>
+                  <input
+                    className="input"
+                    required
+                    value={flatForm.buyerName}
+                    onChange={(e) => setFlatForm({ ...flatForm, buyerName: e.target.value })}
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="form-label">Buyer Phone</label>
+                  <input
+                    className="input"
+                    required
+                    value={flatForm.buyerPhone}
+                    onChange={(e) => setFlatForm({ ...flatForm, buyerPhone: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div className="form-grid">
+                <div className="form-field">
+                  <label className="form-label">Flat Price (৳)</label>
+                  <input
+                    className="input"
+                    type="number"
+                    min="1000"
+                    required
+                    value={flatForm.price}
+                    onChange={(e) => setFlatForm({ ...flatForm, price: e.target.value })}
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="form-label">Paid Amount (৳)</label>
+                  <input
+                    className="input"
+                    type="number"
+                    min="0"
+                    required
+                    value={flatForm.paid}
+                    onChange={(e) => setFlatForm({ ...flatForm, paid: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div className="form-grid">
+                <div className="form-field">
+                  <label className="form-label">Credited Salesman (for Incentive)</label>
+                  <select
+                    className="select"
+                    value={flatForm.salesmanId}
+                    onChange={(e) => setFlatForm({ ...flatForm, salesmanId: e.target.value })}
+                  >
+                    {salesmen.map((u) => (
+                      <option key={u.id} value={u.id}>{u.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="form-field">
+                  <label className="form-label">Deposit Account</label>
+                  <select
+                    className="select"
+                    value={flatForm.accountId}
+                    onChange={(e) => setFlatForm({ ...flatForm, accountId: e.target.value })}
+                  >
+                    {bankAccounts.map((b) => (
+                      <option key={b.id} value={b.id}>{b.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button type="button" className="btn" onClick={() => setSellFlatModal(null)}>Cancel</button>
+              <button type="submit" className="btn btn-primary">Confirm Flat Sale</button>
             </div>
           </form>
         </div>

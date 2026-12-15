@@ -20,6 +20,118 @@ export function getLandSoldShares(landId, shareholders) {
   return sold;
 }
 
+export function getProjectUnitBreakdown(land, shareholders, companyFlatSales) {
+  const totalUnits = Number(land.totalShares) || 0;
+  const shareholderBooked = getLandSoldShares(land.id, shareholders);
+  const companySales = companyFlatSales.filter((c) => c.landId === land.id);
+  const companySold = companySales.length;
+  const companyRemaining = Math.max(0, totalUnits - shareholderBooked - companySold);
+
+  return {
+    totalUnits,
+    shareholderBooked,
+    companyOwnedTotal: Math.max(0, totalUnits - shareholderBooked),
+    companySold,
+    companyRemaining,
+    companySales,
+  };
+}
+
+/**
+ * Generates floor-by-floor unit slots (top floor down to 1st floor)
+ * assigning Shareholder bookings first, then Company flat sales, then Available (Company Owned).
+ */
+export function buildFloorGrid(land, shareholders, companyFlatSales) {
+  const floors = Number(land.floors) || Math.max(1, Math.ceil((land.totalShares || 8) / 4));
+  const unitsPerFloor = Number(land.unitsPerFloor) || Math.max(1, Math.ceil((land.totalShares || 8) / floors));
+  const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+  // Collect shareholder unit labels
+  const shareholderUnits = [];
+  for (const sh of shareholders) {
+    for (const h of sh.holdings) {
+      if (h.landId === land.id) {
+        for (let i = 0; i < (Number(h.shares) || 0); i++) {
+          shareholderUnits.push({ owner: sh.name, type: 'shareholder' });
+        }
+      }
+    }
+  }
+
+  const companySalesByCode = {};
+  const extraCompanySales = [];
+  for (const cs of companyFlatSales.filter((c) => c.landId === land.id)) {
+    if (cs.unitCode) {
+      companySalesByCode[cs.unitCode] = cs;
+    } else {
+      extraCompanySales.push(cs);
+    }
+  }
+
+  // First generate all unit codes bottom-up to assign shareholder units sequentially,
+  // skipping any unitCode explicitly bought from company
+  const allCodesBottomUp = [];
+  for (let f = 1; f <= floors; f++) {
+    for (let u = 0; u < unitsPerFloor; u++) {
+      if (allCodesBottomUp.length < land.totalShares) {
+        allCodesBottomUp.push({ floor: f, code: `${f}${letters[u] || u + 1}` });
+      }
+    }
+  }
+
+  const slotMap = {};
+  let shIdx = 0;
+  let extraCsIdx = 0;
+
+  for (const item of allCodesBottomUp) {
+    if (companySalesByCode[item.code]) {
+      const cs = companySalesByCode[item.code];
+      slotMap[item.code] = {
+        code: item.code,
+        status: 'company-sold',
+        label: 'Company Sold',
+        owner: cs.buyerName,
+      };
+    } else if (shIdx < shareholderUnits.length) {
+      slotMap[item.code] = {
+        code: item.code,
+        status: 'shareholder',
+        label: 'Shareholder',
+        owner: shareholderUnits[shIdx].owner,
+      };
+      shIdx++;
+    } else if (extraCsIdx < extraCompanySales.length) {
+      const cs = extraCompanySales[extraCsIdx];
+      slotMap[item.code] = {
+        code: item.code,
+        status: 'company-sold',
+        label: 'Company Sold',
+        owner: cs.buyerName,
+      };
+      extraCsIdx++;
+    } else {
+      slotMap[item.code] = {
+        code: item.code,
+        status: 'available',
+        label: 'Company Owned',
+        owner: 'Available',
+      };
+    }
+  }
+
+  // Return top-floor-first for building visualization
+  const rows = [];
+  for (let f = floors; f >= 1; f--) {
+    const units = [];
+    for (let u = 0; u < unitsPerFloor; u++) {
+      const code = `${f}${letters[u] || u + 1}`;
+      if (slotMap[code]) units.push(slotMap[code]);
+    }
+    if (units.length > 0) rows.push({ floor: f, units });
+  }
+  return rows;
+}
+
 export function getShareholderSummary(sh, phases, phasePayments) {
   const totalShares = sh.holdings.reduce((s, h) => s + Number(h.shares), 0);
   const landTotal = sh.holdings.reduce((s, h) => s + Number(h.totalPrice), 0);
@@ -80,8 +192,6 @@ export function getPhaseFinancials(phase, shareholders, phasePayments, materials
     .reduce((s, m) => s + Number(m.totalCost), 0);
   const otherExpense = Number(phase.otherExpense) || 0;
   const actualCost = materialCost + otherExpense;
-
-  // Any extra cost paid by company beyond collected phase amount = Company Loss / Extra Expense
   const companyLoss = Math.max(0, actualCost - totalCollected);
 
   return {

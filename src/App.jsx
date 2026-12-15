@@ -6,6 +6,7 @@ import {
   HardHat,
   Package,
   Landmark,
+  Award,
   Target,
   ShieldCheck,
   History,
@@ -18,6 +19,8 @@ import {
   INITIAL_USERS,
   INITIAL_LANDS,
   INITIAL_SHAREHOLDERS,
+  INITIAL_COMPANY_FLAT_SALES,
+  INITIAL_SALES_TARGETS,
   INITIAL_PHASES,
   INITIAL_PHASE_PAYMENTS,
   INITIAL_SUPPLIERS,
@@ -36,11 +39,12 @@ import ShareholdersView from './components/ShareholdersView';
 import PhasesView from './components/PhasesView';
 import MaterialsView from './components/MaterialsView';
 import AccountsView from './components/AccountsView';
+import SalesView from './components/SalesView';
 import CrmView from './components/CrmView';
 import RolesView from './components/RolesView';
 import ActivityView from './components/ActivityView';
 
-const STORAGE_KEY = 'soilmark_data_v2';
+const STORAGE_KEY = 'soilmark_data_v3';
 
 const ICONS = {
   dashboard: LayoutDashboard,
@@ -49,6 +53,7 @@ const ICONS = {
   phases: HardHat,
   materials: Package,
   accounts: Landmark,
+  sales: Award,
   crm: Target,
   roles: ShieldCheck,
   activity: History,
@@ -66,6 +71,8 @@ function getInitialState() {
     users: INITIAL_USERS,
     lands: INITIAL_LANDS,
     shareholders: INITIAL_SHAREHOLDERS,
+    companyFlatSales: INITIAL_COMPANY_FLAT_SALES,
+    salesTargets: INITIAL_SALES_TARGETS,
     phases: INITIAL_PHASES,
     phasePayments: INITIAL_PHASE_PAYMENTS,
     suppliers: INITIAL_SUPPLIERS,
@@ -124,13 +131,15 @@ export default function App() {
     }
   };
 
-  const handleResetDemo = () => {
+  const handleResetData = () => {
     localStorage.removeItem(STORAGE_KEY);
     setState({
       roles: INITIAL_ROLES,
       users: INITIAL_USERS,
       lands: INITIAL_LANDS,
       shareholders: INITIAL_SHAREHOLDERS,
+      companyFlatSales: INITIAL_COMPANY_FLAT_SALES,
+      salesTargets: INITIAL_SALES_TARGETS,
       phases: INITIAL_PHASES,
       phasePayments: INITIAL_PHASE_PAYMENTS,
       suppliers: INITIAL_SUPPLIERS,
@@ -145,22 +154,39 @@ export default function App() {
     setActiveTab('dashboard');
   };
 
-  // --- Handlers ---
-  const handleAddLand = ({ name, location, totalShares, sharePrice, status, stage }) => {
+  const handleAddLand = ({
+    name,
+    location,
+    landArea,
+    buildingPlan,
+    floors,
+    unitsPerFloor,
+    totalShares,
+    sharePrice,
+    flatSellPrice,
+    status,
+    stage,
+  }) => {
     const newLand = {
       id: 'l' + Date.now(),
       name,
       location,
+      landArea,
+      buildingPlan,
+      floors,
+      unitsPerFloor,
       totalShares,
       sharePrice,
+      flatSellPrice,
       status: status || 'Running',
       stage: stage || 1,
       startDate: todayStr(),
+      handoverDate: '-',
     };
     setState((prev) => ({
       ...prev,
       lands: [...prev.lands, newLand],
-      logs: [makeLog('Land Added', `${name} (${totalShares} shares @ ${fmt(sharePrice)})`), ...prev.logs],
+      logs: [makeLog('Land Added', `${name} (${totalShares} flats @ ${fmt(sharePrice)}/share)`), ...prev.logs],
     }));
   };
 
@@ -240,6 +266,78 @@ export default function App() {
         ],
       };
     });
+  };
+
+  const handleSellCompanyFlat = ({ land, unitCode, buyerName, buyerPhone, price, paid, salesmanId, accountId }) => {
+    const sale = {
+      id: 'cf' + Date.now(),
+      landId: land.id,
+      unitCode: unitCode || 'Unit',
+      buyerName,
+      buyerPhone,
+      price,
+      paid,
+      salesmanId,
+      date: todayStr(),
+    };
+    setState((prev) => ({
+      ...prev,
+      companyFlatSales: [...prev.companyFlatSales, sale],
+      bankAccounts: prev.bankAccounts.map((b) =>
+        b.id === accountId ? { ...b, balance: b.balance + paid } : b
+      ),
+      transactions: paid > 0
+        ? [
+            {
+              id: 't' + Date.now(),
+              accountId,
+              type: 'Credit',
+              category: 'Company Flat Sale',
+              description: `${buyerName} — ${land.name} ${unitCode ? `Flat ${unitCode}` : ''}`,
+              amount: paid,
+              date: todayStr(),
+            },
+            ...prev.transactions,
+          ]
+        : prev.transactions,
+      logs: [
+        makeLog('Company Flat Sold', `Sold ${land.name} ${unitCode ? `Flat ${unitCode}` : ''} to ${buyerName} (${fmt(price)})`),
+        ...prev.logs,
+      ],
+    }));
+  };
+
+  const handleUpdateTarget = (targetId, updates) => {
+    setState((prev) => ({
+      ...prev,
+      salesTargets: prev.salesTargets.map((t) => (t.id === targetId ? { ...t, ...updates } : t)),
+      logs: [makeLog('Sales Target Updated', `Updated target units to ${updates.targetUnits}`), ...prev.logs],
+    }));
+  };
+
+  const handlePayIncentive = (targetId, amount, accountId, empName) => {
+    setState((prev) => ({
+      ...prev,
+      salesTargets: prev.salesTargets.map((t) =>
+        t.id === targetId ? { ...t, paidIncentive: Number(t.paidIncentive) + amount } : t
+      ),
+      bankAccounts: prev.bankAccounts.map((b) =>
+        b.id === accountId ? { ...b, balance: b.balance - amount } : b
+      ),
+      transactions: [
+        {
+          id: 't' + Date.now(),
+          accountId,
+          type: 'Debit',
+          category: 'Incentive Payout',
+          description: `${empName} — Sales Incentive`,
+          amount,
+          date: todayStr(),
+        },
+        ...prev.transactions,
+      ],
+      logs: [makeLog('Incentive Paid', `Paid ${fmt(amount)} incentive to ${empName}`), ...prev.logs],
+    }));
   };
 
   const handleRecordPayment = ({ shareholder, targetType, holdingId, phaseId, amount, accountId }) => {
@@ -532,7 +630,7 @@ export default function App() {
                 );
               })}
             </select>
-            <button className="btn btn-sm" onClick={handleResetDemo} title="Reset Data">
+            <button className="btn btn-sm" onClick={handleResetData} title="Reset Data">
               <RotateCcw size={13} /> Reset
             </button>
             <button className="btn btn-sm" onClick={() => setLoggedIn(false)} title="Login Screen">
@@ -546,10 +644,12 @@ export default function App() {
             <DashboardView
               lands={state.lands}
               shareholders={state.shareholders}
+              companyFlatSales={state.companyFlatSales}
               phases={state.phases}
               phasePayments={state.phasePayments}
               materials={state.materials}
-              bankAccounts={state.bankAccounts}
+              leads={state.leads}
+              logs={state.logs}
               onNavigate={setActiveTab}
             />
           )}
@@ -558,12 +658,15 @@ export default function App() {
             <LandsView
               lands={state.lands}
               shareholders={state.shareholders}
+              companyFlatSales={state.companyFlatSales}
+              users={state.users}
               phases={state.phases}
               phasePayments={state.phasePayments}
               bankAccounts={state.bankAccounts}
               canEdit={currentRole.id === 'admin' || currentRole.id === 'accountant'}
               onAddLand={handleAddLand}
               onSellShare={handleSellShare}
+              onSellCompanyFlat={handleSellCompanyFlat}
               onUpdateProjectStage={handleUpdateProjectStage}
             />
           )}
@@ -611,6 +714,21 @@ export default function App() {
               phases={state.phases}
               phasePayments={state.phasePayments}
               onAddTransaction={handleAddTransaction}
+            />
+          )}
+
+          {activeTab === 'sales' && (
+            <SalesView
+              lands={state.lands}
+              shareholders={state.shareholders}
+              companyFlatSales={state.companyFlatSales}
+              salesTargets={state.salesTargets}
+              leads={state.leads}
+              users={state.users}
+              bankAccounts={state.bankAccounts}
+              currentUser={currentUser}
+              onUpdateTarget={handleUpdateTarget}
+              onPayIncentive={handlePayIncentive}
             />
           )}
 
