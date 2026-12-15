@@ -194,7 +194,12 @@ input, select, textarea {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 18px 20px;
+  padding: 16px 18px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
 }
 
 .kpi-value {
@@ -206,6 +211,7 @@ input, select, textarea {
 
 .kpi-label {
   font-size: 12px;
+  font-weight: 500;
   color: var(--text-muted);
   margin-top: 4px;
 }
@@ -859,8 +865,25 @@ tr:hover td {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 10px 12px;
+  padding: 8px;
   font-size: 12px;
+}
+
+.project-stat-item {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.project-stat-num {
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .project-card-footer {

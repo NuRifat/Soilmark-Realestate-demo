@@ -569,33 +569,57 @@ export default function LandsView({
           </div>
         </div>
 
-        {/* Project Financial Summary */}
-        <div className="stats-grid">
-          <div className="stat-card green">
-            <div className="stat-label">Total Invested (Shareholders)</div>
-            <div className="stat-value">{fmt(dues.landPaid + dues.phasePaid)}</div>
-            <div className="stat-sub">Land: {fmt(dues.landPaid)} · Phases: {fmt(dues.phasePaid)}</div>
-          </div>
-          <div className="stat-card sky">
-            <div className="stat-label">Company Flat Sales</div>
-            <div className="stat-value">
-              {fmt(units.companySales.reduce((s, c) => s + Number(c.paid), 0))}
+        {/* Project Financial Summary (4 Boxes: Total Cost, Total Collection, Total Due, Remaining Phases) */}
+        {(() => {
+          const totalPhaseCost = projectPhases.reduce(
+            (s, ph) => s + getPhaseFinancials(ph, shareholders, phasePayments, materials).actualCost,
+            0
+          );
+          const totalEstimatedCost = projectPhases.reduce(
+            (s, ph) => s + getPhaseFinancials(ph, shareholders, phasePayments, materials).estimatedCost,
+            0
+          );
+          const companyFlatPaid = units.companySales.reduce((s, c) => s + Number(c.paid), 0);
+          const companyFlatDue = units.companySales.reduce(
+            (s, c) => s + Math.max(0, Number(c.price) - Number(c.paid)),
+            0
+          );
+          const totalProjectCollection = dues.landPaid + dues.phasePaid + companyFlatPaid;
+          const totalProjectDue = dues.totalDue + companyFlatDue;
+          const completedPhaseCount = projectPhases.filter((p) => p.status === 'Completed').length;
+          const remainingPhaseCount = Math.max(0, projectPhases.length - completedPhaseCount);
+
+          return (
+            <div className="stats-grid">
+              <div className="stat-card">
+                <div className="stat-label">Total Cost</div>
+                <div className="stat-value">{fmt(totalPhaseCost)}</div>
+                <div className="stat-sub">Estimated: {fmt(totalEstimatedCost)}</div>
+              </div>
+              <div className="stat-card green">
+                <div className="stat-label">Total Collection</div>
+                <div className="stat-value">{fmt(totalProjectCollection)}</div>
+                <div className="stat-sub">
+                  Shareholders: {fmt(dues.landPaid + dues.phasePaid)} · Flats: {fmt(companyFlatPaid)}
+                </div>
+              </div>
+              <div className={`stat-card ${totalProjectDue > 0 ? 'red' : 'green'}`}>
+                <div className="stat-label">Total Due</div>
+                <div className="stat-value">{fmt(totalProjectDue)}</div>
+                <div className="stat-sub">
+                  Land: {fmt(dues.landDue)} · Phase: {fmt(dues.phaseDue)}
+                </div>
+              </div>
+              <div className="stat-card sky">
+                <div className="stat-label">Remaining Phases</div>
+                <div className="stat-value">{remainingPhaseCount}</div>
+                <div className="stat-sub">
+                  Completed: {completedPhaseCount} / {projectPhases.length}
+                </div>
+              </div>
             </div>
-            <div className="stat-sub">{units.companySold} flat(s) sold by company</div>
-          </div>
-          <div className={`stat-card ${dues.totalDue > 0 ? 'red' : 'green'}`}>
-            <div className="stat-label">Total Due Remaining</div>
-            <div className="stat-value">{fmt(dues.totalDue)}</div>
-            <div className="stat-sub">Land: {fmt(dues.landDue)} · Phase: {fmt(dues.phaseDue)}</div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-label">Completed Phases</div>
-            <div className="stat-value">
-              {projectPhases.filter((p) => p.status === 'Completed').length} / {projectPhases.length}
-            </div>
-            <div className="stat-sub">{units.companyRemaining} company flats unsold</div>
-          </div>
-        </div>
+          );
+        })()}
 
         {/* Investors / Shareholders Full Accounting */}
         <div className="panel" id="project-collection">
@@ -972,23 +996,26 @@ export default function LandsView({
                 </div>
 
                 <div className="project-card-stats">
-                  <div>
-                    <div className="text-muted">Total Flats</div>
-                    <strong>{u.totalUnits}</strong>
+                  <div className="project-stat-item">
+                    <span className="text-muted">Total Flats</span>
+                    <span className="project-stat-num">{u.totalUnits}</span>
                   </div>
-                  <div>
-                    <div className="text-muted">Shareholder Booked</div>
-                    <strong className="text-sky">{u.shareholderBooked}</strong>
+                  <div className="project-stat-item">
+                    <span className="text-muted">Shareholder Booked</span>
+                    <span className="project-stat-num text-sky">{u.shareholderBooked}</span>
                   </div>
-                  <div>
-                    <div className="text-muted">Company Sold</div>
-                    <strong className="text-green">{u.companySold}</strong>
+                  <div className="project-stat-item">
+                    <span className="text-muted">Company Sold</span>
+                    <span className="project-stat-num text-green">{u.companySold}</span>
                   </div>
-                  <div>
-                    <div className="text-muted">Company Remaining</div>
-                    <strong style={{ color: u.companyRemaining > 0 ? 'var(--amber)' : 'var(--text-muted)' }}>
+                  <div className="project-stat-item">
+                    <span className="text-muted">Remaining</span>
+                    <span
+                      className="project-stat-num"
+                      style={{ color: u.companyRemaining > 0 ? 'var(--amber)' : 'var(--text-muted)' }}
+                    >
                       {u.companyRemaining}
-                    </strong>
+                    </span>
                   </div>
                 </div>
 

@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   fmt,
-  getPhaseFinancials,
   getProjectUnitBreakdown,
   getShareholderSummary,
 } from '../utils/calculations';
@@ -12,7 +11,6 @@ export default function DashboardView({
   companyFlatSales,
   phases,
   phasePayments,
-  materials,
   leads,
   logs,
   onNavigate,
@@ -43,10 +41,6 @@ export default function DashboardView({
   const totalCollected = totalShareCollected + totalFlatCollected;
 
   const totalDue = shareholderSummaries.reduce((s, x) => s + x.totalDue, 0);
-  const totalCompanyLoss = phases.reduce(
-    (s, ph) => s + getPhaseFinancials(ph, shareholders, phasePayments, materials).companyLoss,
-    0
-  );
 
   const unitBars = [
     { label: 'Shareholder Booked', count: totalShareholderBooked, max: totalUnits || 1 },
@@ -78,16 +72,16 @@ export default function DashboardView({
         </div>
       </div>
 
-      {/* 3x2 KPI Grid (Img-1 Style) */}
+      {/* 3x2 KPI Grid */}
       <div className="kpi-grid-3">
         <div className="kpi-card">
           <div className="kpi-value">{lands.length}</div>
-          <div className="kpi-label">Total Land Projects ({runningCount} Running · {completedCount} Completed)</div>
+          <div className="kpi-label">Total Land Projects</div>
         </div>
 
         <div className="kpi-card">
           <div className="kpi-value">{fmt(totalCollected)}</div>
-          <div className="kpi-label">Total Collected (Shares, Phases & Flats)</div>
+          <div className="kpi-label">Total Collected</div>
         </div>
 
         <div className="kpi-card">
@@ -97,21 +91,19 @@ export default function DashboardView({
 
         <div className="kpi-card">
           <div className="kpi-value">{shareholders.length}</div>
-          <div className="kpi-label">Total Shareholders ({totalShareholderBooked} Shares Booked)</div>
+          <div className="kpi-label">Total Shareholders</div>
         </div>
 
         <div className="kpi-card">
           <div className="kpi-value" style={{ color: totalDue > 0 ? 'var(--red)' : 'var(--green)' }}>
             {fmt(totalDue)}
           </div>
-          <div className="kpi-label">Total Receivable Dues (Carry-Forward)</div>
+          <div className="kpi-label">Total Receivable Dues</div>
         </div>
 
         <div className="kpi-card">
-          <div className="kpi-value" style={{ color: totalCompanyLoss > 0 ? 'var(--red)' : 'var(--green)' }}>
-            {fmt(totalCompanyLoss)}
-          </div>
-          <div className="kpi-label">Company Extra Cost / Phase Loss</div>
+          <div className="kpi-value text-sky">{totalShareholderBooked}</div>
+          <div className="kpi-label">Total Sold Shares</div>
         </div>
       </div>
 
