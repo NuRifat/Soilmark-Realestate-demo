@@ -824,16 +824,32 @@ tr:hover td {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 16px 18px;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 12px;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 .project-card:hover {
   border-color: var(--sky-border);
   box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+}
+
+.project-card-img {
+  width: 100%;
+  height: 130px;
+  object-fit: cover;
+  display: block;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.project-card-body {
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  flex: 1;
 }
 
 .project-card-stats {
@@ -848,12 +864,18 @@ tr:hover td {
 }
 
 .project-card-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-top: 8px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding-top: 10px;
+  margin-top: auto;
   border-top: 1px solid var(--border);
+}
+
+.project-card-footer .btn {
+  justify-content: center;
+  width: 100%;
+  padding: 8px 10px;
 }
 
 .phase-detail-card {

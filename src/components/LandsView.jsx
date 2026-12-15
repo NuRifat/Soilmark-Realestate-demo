@@ -1,5 +1,14 @@
 import React, { useState } from 'react';
-import { Plus, ShoppingBag, ArrowLeft, Check, Building2, Eye } from 'lucide-react';
+import {
+  Plus,
+  ShoppingBag,
+  ArrowLeft,
+  Check,
+  Building2,
+  Eye,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
 import {
   fmt,
   buildFloorGrid,
@@ -37,6 +46,12 @@ export default function LandsView({
   const [sellLand, setSellLand] = useState(null);
   const [sellFlatModal, setSellFlatModal] = useState(null);
   const [ledgerSh, setLedgerSh] = useState(null);
+
+  // Phase UI states
+  const [expandedPhases, setExpandedPhases] = useState({}); // { [phaseId]: boolean }
+  const [phaseViewTab, setPhaseViewTab] = useState({}); // { [phaseId]: 'cost' | 'contrib' }
+  const [activeCompletedPhaseId, setActiveCompletedPhaseId] = useState(null);
+  const [phasePayDetailModal, setPhasePayDetailModal] = useState(null); // { sh, phase, pays, bill, extraShare }
 
   const salesmen = users.filter((u) => u.roleId === 'salesman' || u.roleId === 'admin');
 
@@ -76,6 +91,15 @@ export default function LandsView({
     : lands.filter((l) => l.status === subTab);
 
   const selectedLand = lands.find((l) => l.id === selectedLandId) || null;
+
+  const togglePhaseExpand = (phaseId) => {
+    setExpandedPhases((prev) => ({ ...prev, [phaseId]: !prev[phaseId] }));
+  };
+
+  const getPhaseTab = (phaseId) => phaseViewTab[phaseId] || 'cost';
+  const setPhaseTab = (phaseId, tab) => {
+    setPhaseViewTab((prev) => ({ ...prev, [phaseId]: tab }));
+  };
 
   const handleCreateLand = (e) => {
     e.preventDefault();
@@ -158,7 +182,6 @@ export default function LandsView({
     });
   };
 
-  // Build customer-wise ledger rows for modal
   const buildCustomerLedger = (sh, project) => {
     const holdings = sh.holdings.filter((h) => h.landId === project.id);
     const shares = holdings.reduce((s, h) => s + Number(h.shares), 0);
@@ -204,6 +227,166 @@ export default function LandsView({
     return { shares, landTotal, landPaid, phaseRows, totalBilled, totalPaid, totalDue, history };
   };
 
+  const renderPhaseBody = (ph, projectHolders) => {
+    const fin = getPhaseFinancials(ph, shareholders, phasePayments, materials);
+    const phaseMaterials = materials.filter((m) => m.phaseId === ph.id);
+    const isOver = fin.estimateVariance > 0;
+    const diffAbs = Math.abs(fin.estimateVariance);
+    const activeSub = getPhaseTab(ph.id);
+
+    const totalProjectShares = projectHolders.reduce(
+      (sum, sh) =>
+        sum +
+        sh.holdings
+          .filter((h) => h.landId === ph.landId)
+          .reduce((s, h) => s + Number(h.shares), 0),
+      0
+    );
+
+    return (
+      <div style={{ padding: '12px 16px' }}>
+        {/* Two Toggle Buttons: Cost Breakdown | Shareholder Contribution */}
+        <div className="tabs" style={{ marginBottom: 12 }}>
+          <button
+            type="button"
+            className={`tab ${activeSub === 'cost' ? 'active' : ''}`}
+            onClick={() => setPhaseTab(ph.id, 'cost')}
+          >
+            Cost Breakdown
+          </button>
+          <button
+            type="button"
+            className={`tab ${activeSub === 'contrib' ? 'active' : ''}`}
+            onClick={() => setPhaseTab(ph.id, 'contrib')}
+          >
+            Shareholder Contribution
+          </button>
+        </div>
+
+        {activeSub === 'cost' ? (
+          <div className="table-wrap" style={{ border: '1px solid var(--border)', borderRadius: 6 }}>
+            <table>
+              <thead>
+                <tr>
+                  <th>Material / Cost Item</th>
+                  <th>Supplier</th>
+                  <th className="num">Quantity</th>
+                  <th className="num">Unit Cost</th>
+                  <th className="num">Total Cost</th>
+                  <th>Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                {phaseMaterials.map((m) => {
+                  const supName = suppliers.find((s) => s.id === m.supplierId)?.name || '-';
+                  return (
+                    <tr key={m.id}>
+                      <td><strong>{m.item}</strong></td>
+                      <td className="text-muted">{supName}</td>
+                      <td className="num">{m.qty} {m.unit}</td>
+                      <td className="num">{fmt(m.unitCost)}</td>
+                      <td className="num">{fmt(m.totalCost)}</td>
+                      <td className="text-muted">{m.date}</td>
+                    </tr>
+                  );
+                })}
+                <tr>
+                  <td><strong>Labor & Site Other Expense</strong></td>
+                  <td className="text-muted">Direct Site Cost</td>
+                  <td className="num">-</td>
+                  <td className="num">-</td>
+                  <td className="num">{fmt(fin.otherExpense)}</td>
+                  <td className="text-muted">{ph.date}</td>
+                </tr>
+                <tr style={{ background: 'var(--surface)' }}>
+                  <td colSpan={4}><strong>Total Actual Phase Cost</strong></td>
+                  <td className="num">
+                    <strong className={isOver ? 'text-red' : 'text-green'}>{fmt(fin.actualCost)}</strong>
+                  </td>
+                  <td>
+                    {isOver ? (
+                      <span className="text-red" style={{ fontSize: 11 }}>+{fmt(diffAbs)} Extra</span>
+                    ) : (
+                      <span className="text-green" style={{ fontSize: 11 }}>-{fmt(diffAbs)} Saved</span>
+                    )}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="table-wrap" style={{ border: '1px solid var(--border)', borderRadius: 6 }}>
+            <table>
+              <thead>
+                <tr>
+                  <th>Shareholder</th>
+                  <th className="num">Shares</th>
+                  <th className="num">Phase Bill</th>
+                  {isOver && <th className="num">Extra (Over Est.)</th>}
+                  <th className="num">Paid</th>
+                  <th className="num">Due</th>
+                  <th className="num">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {projectHolders.map((sh) => {
+                  const shShares = sh.holdings
+                    .filter((h) => h.landId === ph.landId)
+                    .reduce((s, h) => s + Number(h.shares), 0);
+                  const bill = shShares * Number(ph.perShareBill);
+                  const extraShare = isOver && totalProjectShares > 0
+                    ? Math.round((fin.estimateVariance * shShares) / totalProjectShares)
+                    : 0;
+                  const pays = phasePayments.filter(
+                    (pp) => pp.phaseId === ph.id && pp.shareholderId === sh.id
+                  );
+                  const paid = pays.reduce((s, p) => s + Number(p.amount), 0);
+                  const due = Math.max(0, bill + extraShare - paid);
+
+                  return (
+                    <tr key={sh.id}>
+                      <td><strong>{sh.name}</strong></td>
+                      <td className="num">{shShares}</td>
+                      <td className="num">{fmt(bill)}</td>
+                      {isOver && (
+                        <td className="num">
+                          <span className="text-red">+{fmt(extraShare)}</span>
+                        </td>
+                      )}
+                      <td className="num text-green">{fmt(paid)}</td>
+                      <td className="num">
+                        {due > 0 ? <span className="text-red">{fmt(due)}</span> : '৳ 0'}
+                      </td>
+                      <td className="num">
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() =>
+                            setPhasePayDetailModal({
+                              sh,
+                              phase: ph,
+                              pays,
+                              bill,
+                              extraShare,
+                              paid,
+                              due,
+                            })
+                          }
+                        >
+                          Payment Details
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   // Project Detail View
   if (selectedLand) {
     const units = getProjectUnitBreakdown(selectedLand, shareholders, companyFlatSales);
@@ -215,6 +398,9 @@ export default function LandsView({
     const projectPhases = phases.filter((p) => p.landId === selectedLand.id);
     const currentStage = selectedLand.stage || 1;
     const isCompleted = selectedLand.status === 'Completed';
+
+    const selectedCompletedPhase =
+      projectPhases.find((p) => p.id === activeCompletedPhaseId) || projectPhases[0] || null;
 
     return (
       <div>
@@ -454,7 +640,7 @@ export default function LandsView({
           </div>
         </div>
 
-        {/* Phase-Wise Costing (Estimate vs Actual), Raw Materials & Shareholder Payments */}
+        {/* Phase-Wise Costing, Estimate vs Actual & Raw Materials */}
         <div className="panel">
           <div className="panel-header">
             <div className="panel-title">
@@ -466,12 +652,62 @@ export default function LandsView({
               <div className="text-muted" style={{ textAlign: 'center', padding: 12 }}>
                 No construction phases recorded yet.
               </div>
+            ) : isCompleted ? (
+              /* Completed Project: Phase Pill Boxes at Top (Img-3 style) */
+              <div>
+                <div className="tabs" style={{ marginBottom: 14 }}>
+                  {projectPhases.map((ph) => {
+                    const active = selectedCompletedPhase?.id === ph.id;
+                    return (
+                      <button
+                        key={ph.id}
+                        type="button"
+                        className={`tab ${active ? 'active' : ''}`}
+                        onClick={() => setActiveCompletedPhaseId(ph.id)}
+                      >
+                        {ph.name}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {selectedCompletedPhase && (() => {
+                  const ph = selectedCompletedPhase;
+                  const fin = getPhaseFinancials(ph, shareholders, phasePayments, materials);
+                  const isOver = fin.estimateVariance > 0;
+                  const diffAbs = Math.abs(fin.estimateVariance);
+                  return (
+                    <div className="phase-detail-card" style={{ marginBottom: 0 }}>
+                      <div className="phase-detail-head">
+                        <div>
+                          <strong>{ph.name}</strong>
+                          <span className="badge badge-green" style={{ marginLeft: 8 }}>{ph.status}</span>
+                          <div className="text-muted" style={{ fontSize: 12, marginTop: 2 }}>
+                            Date: {ph.date} · Per Share Bill: {fmt(ph.perShareBill)} · Collected: <strong className="text-green">{fmt(fin.totalCollected)}</strong>
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                          <span className="badge badge-gray">Estimated: {fmt(fin.estimatedCost)}</span>
+                          <span className="badge badge-sky">Actual: {fmt(fin.actualCost)}</span>
+                          {isOver ? (
+                            <span className="badge badge-red">+{fmt(diffAbs)} Over Estimate</span>
+                          ) : (
+                            <span className="badge badge-green">{fmt(diffAbs)} Saved</span>
+                          )}
+                        </div>
+                      </div>
+                      {renderPhaseBody(ph, projectHolders)}
+                    </div>
+                  );
+                })()}
+              </div>
             ) : (
+              /* Running Project: Collapsible Dropdown per Phase Card (Img-1 style) */
               projectPhases.map((ph) => {
                 const fin = getPhaseFinancials(ph, shareholders, phasePayments, materials);
-                const phaseMaterials = materials.filter((m) => m.phaseId === ph.id);
                 const isOver = fin.estimateVariance > 0;
                 const diffAbs = Math.abs(fin.estimateVariance);
+                const isExpanded = !!expandedPhases[ph.id];
 
                 return (
                   <div key={ph.id} className="phase-detail-card">
@@ -482,129 +718,100 @@ export default function LandsView({
                           {ph.status}
                         </span>
                         <div className="text-muted" style={{ fontSize: 12, marginTop: 2 }}>
-                          Date: {ph.date} · Per Share Bill: {fmt(ph.perShareBill)} · Collected from Shareholders: <strong className="text-green">{fmt(fin.totalCollected)}</strong>
+                          Date: {ph.date} · Per Share Bill: {fmt(ph.perShareBill)} · Collected: <strong className="text-green">{fmt(fin.totalCollected)}</strong>
                         </div>
                       </div>
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                         <span className="badge badge-gray">Estimated: {fmt(fin.estimatedCost)}</span>
-                        <span className="badge badge-sky">Actual Cost: {fmt(fin.actualCost)}</span>
+                        <span className="badge badge-sky">Actual: {fmt(fin.actualCost)}</span>
                         {isOver ? (
-                          <span className="badge badge-red">
-                            +{fmt(diffAbs)} Over Estimate
-                          </span>
+                          <span className="badge badge-red">+{fmt(diffAbs)} Over Estimate</span>
                         ) : (
-                          <span className="badge badge-green">
-                            {fmt(diffAbs)} Under Estimate (Saved)
-                          </span>
+                          <span className="badge badge-green">{fmt(diffAbs)} Saved</span>
                         )}
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${isExpanded ? 'btn-primary' : ''}`}
+                          onClick={() => togglePhaseExpand(ph.id)}
+                        >
+                          {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                          {isExpanded ? 'Hide Details' : 'Details'}
+                        </button>
                       </div>
                     </div>
 
-                    {/* Raw Materials Breakdown */}
-                    <div style={{ padding: '12px 16px' }}>
-                      <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6, color: 'var(--text-muted)' }}>
-                        Raw Materials & Phase Cost Breakdown
-                      </div>
-                      <div className="table-wrap" style={{ border: '1px solid var(--border)', borderRadius: 6, marginBottom: 12 }}>
-                        <table>
-                          <thead>
-                            <tr>
-                              <th>Material / Cost Item</th>
-                              <th>Supplier</th>
-                              <th className="num">Quantity</th>
-                              <th className="num">Unit Cost</th>
-                              <th className="num">Total Cost</th>
-                              <th>Date</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {phaseMaterials.map((m) => {
-                              const supName = suppliers.find((s) => s.id === m.supplierId)?.name || '-';
-                              return (
-                                <tr key={m.id}>
-                                  <td><strong>{m.item}</strong></td>
-                                  <td className="text-muted">{supName}</td>
-                                  <td className="num">{m.qty} {m.unit}</td>
-                                  <td className="num">{fmt(m.unitCost)}</td>
-                                  <td className="num">{fmt(m.totalCost)}</td>
-                                  <td className="text-muted">{m.date}</td>
-                                </tr>
-                              );
-                            })}
-                            <tr>
-                              <td><strong>Labor & Site Other Expense</strong></td>
-                              <td className="text-muted">Direct Site Cost</td>
-                              <td className="num">-</td>
-                              <td className="num">-</td>
-                              <td className="num">{fmt(fin.otherExpense)}</td>
-                              <td className="text-muted">{ph.date}</td>
-                            </tr>
-                            <tr style={{ background: 'var(--surface)' }}>
-                              <td colSpan={4}><strong>Total Actual Phase Cost</strong></td>
-                              <td className="num">
-                                <strong className={isOver ? 'text-red' : 'text-green'}>{fmt(fin.actualCost)}</strong>
-                              </td>
-                              <td>
-                                {isOver ? (
-                                  <span className="text-red" style={{ fontSize: 11 }}>+{fmt(diffAbs)} Extra</span>
-                                ) : (
-                                  <span className="text-green" style={{ fontSize: 11 }}>-{fmt(diffAbs)} Saved</span>
-                                )}
-                              </td>
-                            </tr>
-                          </tbody>
-                        </table>
-                      </div>
-
-                      {/* Shareholder Payments on this Phase */}
-                      <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6, color: 'var(--text-muted)' }}>
-                        Shareholder Contributions on {ph.name}
-                      </div>
-                      <div className="table-wrap" style={{ border: '1px solid var(--border)', borderRadius: 6 }}>
-                        <table>
-                          <thead>
-                            <tr>
-                              <th>Shareholder</th>
-                              <th className="num">Shares</th>
-                              <th className="num">Phase Bill</th>
-                              <th className="num">Paid</th>
-                              <th className="num">Due</th>
-                              <th>Payment Date(s)</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {projectHolders.map((sh) => {
-                              const shShares = sh.holdings
-                                .filter((h) => h.landId === selectedLand.id)
-                                .reduce((s, h) => s + Number(h.shares), 0);
-                              const bill = shShares * Number(ph.perShareBill);
-                              const pays = phasePayments.filter(
-                                (pp) => pp.phaseId === ph.id && pp.shareholderId === sh.id
-                              );
-                              const paid = pays.reduce((s, p) => s + Number(p.amount), 0);
-                              const due = Math.max(0, bill - paid);
-                              const dates = pays.length > 0 ? pays.map((p) => p.date).join(', ') : '-';
-                              return (
-                                <tr key={sh.id}>
-                                  <td><strong>{sh.name}</strong></td>
-                                  <td className="num">{shShares}</td>
-                                  <td className="num">{fmt(bill)}</td>
-                                  <td className="num text-green">{fmt(paid)}</td>
-                                  <td className="num">{due > 0 ? <span className="text-red">{fmt(due)}</span> : '৳ 0'}</td>
-                                  <td className="text-muted">{dates}</td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
+                    {isExpanded && renderPhaseBody(ph, projectHolders)}
                   </div>
                 );
               })
             )}
           </div>
         </div>
+
+        {/* Phase Payment Details Modal (Date-wise breakdown for a Shareholder on a Phase) */}
+        {phasePayDetailModal && (
+          <div className="modal-backdrop">
+            <div className="modal" style={{ maxWidth: 520 }}>
+              <div className="modal-header">
+                <div>
+                  <div className="modal-title">{phasePayDetailModal.sh.name} — Payment Details</div>
+                  <div className="text-muted" style={{ fontSize: 12 }}>{phasePayDetailModal.phase.name}</div>
+                </div>
+                <button className="btn btn-sm" onClick={() => setPhasePayDetailModal(null)}>Close</button>
+              </div>
+              <div className="modal-body">
+                <div className="stats-grid" style={{ marginBottom: 4 }}>
+                  <div className="stat-card">
+                    <div className="stat-label">Phase Bill</div>
+                    <div className="stat-value" style={{ fontSize: 15 }}>
+                      {fmt(phasePayDetailModal.bill + phasePayDetailModal.extraShare)}
+                    </div>
+                    {phasePayDetailModal.extraShare > 0 && (
+                      <div className="text-red" style={{ fontSize: 11 }}>
+                        Includes +{fmt(phasePayDetailModal.extraShare)} Over Est.
+                      </div>
+                    )}
+                  </div>
+                  <div className="stat-card green">
+                    <div className="stat-label">Total Paid</div>
+                    <div className="stat-value" style={{ fontSize: 15 }}>{fmt(phasePayDetailModal.paid)}</div>
+                  </div>
+                  <div className={`stat-card ${phasePayDetailModal.due > 0 ? 'red' : 'green'}`}>
+                    <div className="stat-label">Due</div>
+                    <div className="stat-value" style={{ fontSize: 15 }}>{fmt(phasePayDetailModal.due)}</div>
+                  </div>
+                </div>
+
+                <div className="table-wrap" style={{ border: '1px solid var(--border)', borderRadius: 6 }}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th className="num">Amount Paid</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {phasePayDetailModal.pays.length === 0 ? (
+                        <tr>
+                          <td colSpan={2} className="text-muted" style={{ textAlign: 'center', padding: 12 }}>
+                            No payments recorded for this phase yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        phasePayDetailModal.pays.map((p) => (
+                          <tr key={p.id}>
+                            <td>{p.date}</td>
+                            <td className="num text-green">+{fmt(p.amount)}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Customer-Wise Ledger Modal */}
         {ledgerSh && (() => {
@@ -679,7 +886,7 @@ export default function LandsView({
     );
   }
 
-  // Projects Card Grid View (Image 1 Request)
+  // Projects Card Grid View (Img-4: with Project Image & Aligned Buttons)
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
@@ -712,93 +919,106 @@ export default function LandsView({
       </div>
 
       <div className="projects-grid">
-        {filteredLands.map((l) => {
+        {filteredLands.map((l, idx) => {
           const u = getProjectUnitBreakdown(l, shareholders, companyFlatSales);
           const dues = getProjectDues(l, shareholders, phases, phasePayments);
           const stageLabel = STAGES.find((s) => s.id === (l.stage || 1))?.label || STAGES[0].label;
 
           return (
             <div key={l.id} className="project-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                <div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)' }}>{l.name}</div>
-                  <div className="text-muted" style={{ fontSize: 12 }}>
-                    {l.location} · {l.buildingPlan || `${u.totalUnits} Flats`}
+              <img
+                className="project-card-img"
+                src={`/projects/${(idx % 6) + 1}.svg`}
+                alt={l.name}
+              />
+              <div className="project-card-body">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                  <div>
+                    <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)' }}>{l.name}</div>
+                    <div className="text-muted" style={{ fontSize: 12 }}>
+                      {l.location} · {l.buildingPlan || `${u.totalUnits} Flats`}
+                    </div>
+                  </div>
+                  <span className={`badge ${l.status === 'Completed' ? 'badge-green' : 'badge-sky'}`}>
+                    {l.status}
+                  </span>
+                </div>
+
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                  Stage: <strong style={{ color: 'var(--text)' }}>{stageLabel}</strong>
+                </div>
+
+                <div className="project-card-stats">
+                  <div>
+                    <div className="text-muted">Total Flats</div>
+                    <strong>{u.totalUnits}</strong>
+                  </div>
+                  <div>
+                    <div className="text-muted">Shareholder Booked</div>
+                    <strong className="text-sky">{u.shareholderBooked}</strong>
+                  </div>
+                  <div>
+                    <div className="text-muted">Company Sold</div>
+                    <strong className="text-green">{u.companySold}</strong>
+                  </div>
+                  <div>
+                    <div className="text-muted">Company Remaining</div>
+                    <strong style={{ color: u.companyRemaining > 0 ? 'var(--amber)' : 'var(--text-muted)' }}>
+                      {u.companyRemaining}
+                    </strong>
                   </div>
                 </div>
-                <span className={`badge ${l.status === 'Completed' ? 'badge-green' : 'badge-sky'}`}>
-                  {l.status}
-                </span>
-              </div>
 
-              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                Stage: <strong style={{ color: 'var(--text)' }}>{stageLabel}</strong>
-              </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+                  <span className="text-muted">
+                    Collected: <strong className="text-green">{fmt(dues.landPaid + dues.phasePaid)}</strong>
+                  </span>
+                  <span className="text-muted">
+                    Due: <strong className={dues.totalDue > 0 ? 'text-red' : 'text-green'}>{fmt(dues.totalDue)}</strong>
+                  </span>
+                </div>
 
-              <div className="project-card-stats">
-                <div>
-                  <div className="text-muted">Total Flats</div>
-                  <strong>{u.totalUnits}</strong>
-                </div>
-                <div>
-                  <div className="text-muted">Shareholder Booked</div>
-                  <strong className="text-sky">{u.shareholderBooked}</strong>
-                </div>
-                <div>
-                  <div className="text-muted">Company Sold</div>
-                  <strong className="text-green">{u.companySold}</strong>
-                </div>
-                <div>
-                  <div className="text-muted">Company Remaining</div>
-                  <strong style={{ color: u.companyRemaining > 0 ? 'var(--amber)' : 'var(--text-muted)' }}>
-                    {u.companyRemaining}
-                  </strong>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                <span className="text-muted">
-                  Collected: <strong className="text-green">{fmt(dues.landPaid + dues.phasePaid)}</strong>
-                </span>
-                <span className="text-muted">
-                  Due: <strong className={dues.totalDue > 0 ? 'text-red' : 'text-green'}>{fmt(dues.totalDue)}</strong>
-                </span>
-              </div>
-
-              <div className="project-card-footer">
-                <button
-                  className="btn btn-sm btn-primary"
-                  onClick={() => setSelectedLandId(l.id)}
+                <div
+                  className="project-card-footer"
+                  style={!canEdit ? { gridTemplateColumns: '1fr' } : undefined}
                 >
-                  <Eye size={13} /> Details
-                </button>
-                {canEdit && (
-                  l.status === 'Running' ? (
-                    <button
-                      className="btn btn-sm btn-green"
-                      disabled={u.companyRemaining === 0}
-                      onClick={() => {
-                        setSellLand(l);
-                        setSellForm((f) => ({
-                          ...f,
-                          shareholderId: shareholders[0]?.id || '',
-                          shares: 1,
-                          paid: Math.min(l.sharePrice, 200000),
-                        }));
-                      }}
-                    >
-                      <ShoppingBag size={13} /> Sell Share
-                    </button>
-                  ) : (
-                    <button
-                      className="btn btn-sm"
-                      disabled={u.companyRemaining === 0}
-                      onClick={() => openCompanyFlatModal(l, '')}
-                    >
-                      <Building2 size={13} /> Sell Flat
-                    </button>
-                  )
-                )}
+                  <button
+                    className="btn btn-sm btn-primary"
+                    onClick={() => {
+                      setSelectedLandId(l.id);
+                      setActiveCompletedPhaseId(null);
+                    }}
+                  >
+                    <Eye size={13} /> Details
+                  </button>
+                  {canEdit && (
+                    l.status === 'Running' ? (
+                      <button
+                        className="btn btn-sm btn-green"
+                        disabled={u.companyRemaining === 0}
+                        onClick={() => {
+                          setSellLand(l);
+                          setSellForm((f) => ({
+                            ...f,
+                            shareholderId: shareholders[0]?.id || '',
+                            shares: 1,
+                            paid: Math.min(l.sharePrice, 200000),
+                          }));
+                        }}
+                      >
+                        <ShoppingBag size={13} /> Sell Share
+                      </button>
+                    ) : (
+                      <button
+                        className="btn btn-sm"
+                        disabled={u.companyRemaining === 0}
+                        onClick={() => openCompanyFlatModal(l, '')}
+                      >
+                        <Building2 size={13} /> Sell Flat
+                      </button>
+                    )
+                  )}
+                </div>
               </div>
             </div>
           );
