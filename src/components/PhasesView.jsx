@@ -16,6 +16,7 @@ export default function PhasesView({
   const [form, setForm] = useState({
     landId: lands[0]?.id || '',
     name: '',
+    estimatedCost: 800000,
     perShareBill: 100000,
     otherExpense: 50000,
   });
@@ -26,11 +27,12 @@ export default function PhasesView({
     const newId = onAddPhase({
       landId: form.landId,
       name: form.name.trim(),
+      estimatedCost: Number(form.estimatedCost) || 0,
       perShareBill: Number(form.perShareBill) || 0,
       otherExpense: Number(form.otherExpense) || 0,
     });
     setSelectedPhaseId(newId);
-    setForm({ landId: lands[0]?.id || '', name: '', perShareBill: 100000, otherExpense: 50000 });
+    setForm({ landId: lands[0]?.id || '', name: '', estimatedCost: 800000, perShareBill: 100000, otherExpense: 50000 });
     setShowAdd(false);
   };
 
@@ -52,10 +54,11 @@ export default function PhasesView({
                 <th>Phase</th>
                 <th>Project</th>
                 <th className="num">Per Share</th>
-                <th className="num">Billed</th>
                 <th className="num">Collected</th>
-                <th className="num">Material + Other</th>
-                <th className="num">Company Extra Loss</th>
+                <th className="num">Estimated</th>
+                <th className="num">Actual Cost</th>
+                <th className="num">Estimate Variance</th>
+                <th className="num">Company Loss</th>
               </tr>
             </thead>
             <tbody>
@@ -75,9 +78,16 @@ export default function PhasesView({
                     <td><strong>{ph.name}</strong></td>
                     <td className="text-muted">{landName}</td>
                     <td className="num">{fmt(ph.perShareBill)}</td>
-                    <td className="num">{fmt(fin.totalBilled)}</td>
                     <td className="num text-green">{fmt(fin.totalCollected)}</td>
+                    <td className="num">{fmt(fin.estimatedCost)}</td>
                     <td className="num">{fmt(fin.actualCost)}</td>
+                    <td className="num">
+                      {fin.estimateVariance > 0 ? (
+                        <span className="badge badge-red">+{fmt(fin.estimateVariance)} Over</span>
+                      ) : (
+                        <span className="badge badge-green">-{fmt(Math.abs(fin.estimateVariance))} Saved</span>
+                      )}
+                    </td>
                     <td className="num">
                       {fin.companyLoss > 0 ? (
                         <span className="badge badge-red">{fmt(fin.companyLoss)}</span>
@@ -180,6 +190,17 @@ export default function PhasesView({
               </div>
               <div className="form-grid">
                 <div className="form-field">
+                  <label className="form-label">Estimated Cost (৳)</label>
+                  <input
+                    className="input"
+                    type="number"
+                    min="0"
+                    required
+                    value={form.estimatedCost}
+                    onChange={(e) => setForm({ ...form, estimatedCost: e.target.value })}
+                  />
+                </div>
+                <div className="form-field">
                   <label className="form-label">Bill per Share (৳)</label>
                   <input
                     className="input"
@@ -190,17 +211,17 @@ export default function PhasesView({
                     onChange={(e) => setForm({ ...form, perShareBill: e.target.value })}
                   />
                 </div>
-                <div className="form-field">
-                  <label className="form-label">Labor / Other Expense (৳)</label>
-                  <input
-                    className="input"
-                    type="number"
-                    min="0"
-                    required
-                    value={form.otherExpense}
-                    onChange={(e) => setForm({ ...form, otherExpense: e.target.value })}
-                  />
-                </div>
+              </div>
+              <div className="form-field">
+                <label className="form-label">Labor / Other Expense (৳)</label>
+                <input
+                  className="input"
+                  type="number"
+                  min="0"
+                  required
+                  value={form.otherExpense}
+                  onChange={(e) => setForm({ ...form, otherExpense: e.target.value })}
+                />
               </div>
             </div>
             <div className="modal-footer">

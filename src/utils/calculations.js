@@ -192,6 +192,8 @@ export function getPhaseFinancials(phase, shareholders, phasePayments, materials
     .reduce((s, m) => s + Number(m.totalCost), 0);
   const otherExpense = Number(phase.otherExpense) || 0;
   const actualCost = materialCost + otherExpense;
+  const estimatedCost = Number(phase.estimatedCost) || actualCost;
+  const estimateVariance = actualCost - estimatedCost; // > 0 = Over Estimate (Red), <= 0 = Saved (Green)
   const companyLoss = Math.max(0, actualCost - totalCollected);
 
   return {
@@ -202,6 +204,8 @@ export function getPhaseFinancials(phase, shareholders, phasePayments, materials
     materialCost,
     otherExpense,
     actualCost,
+    estimatedCost,
+    estimateVariance,
     companyLoss,
   };
 }

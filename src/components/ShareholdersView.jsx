@@ -7,6 +7,7 @@ export default function ShareholdersView({
   shareholders,
   phases,
   phasePayments,
+  landPayments,
   bankAccounts,
   onRecordPayment,
 }) {
@@ -14,7 +15,7 @@ export default function ShareholdersView({
   const [paySh, setPaySh] = useState(null);
 
   const [payForm, setPayForm] = useState({
-    targetType: 'land', // 'land' or 'phase'
+    targetType: 'land',
     holdingId: '',
     phaseId: '',
     amount: 50000,
@@ -55,11 +56,44 @@ export default function ShareholdersView({
     setPaySh(null);
   };
 
+  const getCustomerHistory = (sh) => {
+    const lPays = (landPayments || [])
+      .filter((lp) => lp.shareholderId === sh.id)
+      .map((lp) => {
+        const landName = lands.find((l) => l.id === lp.landId)?.name || 'Land';
+        return {
+          id: lp.id,
+          date: lp.date,
+          project: landName,
+          phaseOrType: 'Land Share',
+          note: lp.note || 'Land installment',
+          amount: lp.amount,
+        };
+      });
+
+    const pPays = phasePayments
+      .filter((pp) => pp.shareholderId === sh.id)
+      .map((pp) => {
+        const ph = phases.find((p) => p.id === pp.phaseId);
+        const landName = lands.find((l) => l.id === ph?.landId)?.name || '-';
+        return {
+          id: pp.id,
+          date: pp.date,
+          project: landName,
+          phaseOrType: ph?.name || 'Construction Phase',
+          note: 'Phase payment',
+          amount: pp.amount,
+        };
+      });
+
+    return [...lPays, ...pPays].sort((a, b) => (a.date < b.date ? 1 : -1));
+  };
+
   return (
     <div>
       <div className="panel">
         <div className="panel-header">
-          <div className="panel-title">Shareholders & Unified Dues (Carry-Forward)</div>
+          <div className="panel-title">Shareholders & Customer-Wise Ledger</div>
         </div>
         <div className="table-wrap">
           <table>
@@ -71,6 +105,7 @@ export default function ShareholdersView({
                 <th className="num">Land Due</th>
                 <th className="num">Phase Billed</th>
                 <th className="num">Phase Due</th>
+                <th className="num">Total Paid</th>
                 <th className="num">Total Due</th>
                 <th className="num">Actions</th>
               </tr>
@@ -87,6 +122,7 @@ export default function ShareholdersView({
                   <td className="num">{fmt(sh.summary.landDue)}</td>
                   <td className="num">{fmt(sh.summary.phaseBilled)}</td>
                   <td className="num">{fmt(sh.summary.phaseDue)}</td>
+                  <td className="num text-green">{fmt(sh.summary.landPaid + sh.summary.phasePaid)}</td>
                   <td className="num">
                     {sh.summary.totalDue > 0 ? (
                       <span className="text-red">{fmt(sh.summary.totalDue)}</span>
@@ -113,82 +149,139 @@ export default function ShareholdersView({
         </div>
       </div>
 
-      {selectedSh && (
-        <div className="modal-backdrop">
-          <div className="modal" style={{ maxWidth: 620 }}>
-            <div className="modal-header">
-              <div className="modal-title">{selectedSh.name} — Carry-Forward Ledger</div>
-              <button className="btn btn-sm" onClick={() => setSelectedSh(null)}>Close</button>
-            </div>
-            <div className="modal-body">
-              <div className="panel" style={{ marginBottom: 8 }}>
-                <div className="panel-header"><div className="panel-title">Land Share Holdings</div></div>
-                <div className="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Project</th>
-                        <th className="num">Shares</th>
-                        <th>Schedule</th>
-                        <th className="num">Paid</th>
-                        <th className="num">Due</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {selectedSh.holdings.map((h) => {
-                        const landName = lands.find((l) => l.id === h.landId)?.name || '-';
-                        const due = Math.max(0, h.totalPrice - h.paid);
-                        return (
-                          <tr key={h.id}>
-                            <td>{landName}</td>
-                            <td className="num">{h.shares}</td>
-                            <td className="text-muted">{h.schedule}</td>
-                            <td className="num text-green">{fmt(h.paid)}</td>
-                            <td className="num">{due > 0 ? <span className="text-red">{fmt(due)}</span> : '৳ 0'}</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+      {selectedSh && (() => {
+        const history = getCustomerHistory(selectedSh);
+        const totalPaid = selectedSh.summary.landPaid + selectedSh.summary.phasePaid;
+        return (
+          <div className="modal-backdrop">
+            <div className="modal" style={{ maxWidth: 740 }}>
+              <div className="modal-header">
+                <div>
+                  <div className="modal-title">{selectedSh.name} — Complete Customer Ledger</div>
+                  <div className="text-muted" style={{ fontSize: 12 }}>
+                    {selectedSh.phone} · {selectedSh.summary.totalShares} Total Shares
+                  </div>
                 </div>
+                <button className="btn btn-sm" onClick={() => setSelectedSh(null)}>Close</button>
               </div>
+              <div className="modal-body">
+                <div className="stats-grid" style={{ marginBottom: 4 }}>
+                  <div className="stat-card">
+                    <div className="stat-label">Total Billed</div>
+                    <div className="stat-value" style={{ fontSize: 16 }}>
+                      {fmt(selectedSh.summary.landTotal + selectedSh.summary.phaseBilled)}
+                    </div>
+                  </div>
+                  <div className="stat-card green">
+                    <div className="stat-label">Total Paid</div>
+                    <div className="stat-value" style={{ fontSize: 16 }}>{fmt(totalPaid)}</div>
+                  </div>
+                  <div className={`stat-card ${selectedSh.summary.totalDue > 0 ? 'red' : 'green'}`}>
+                    <div className="stat-label">Remaining Due</div>
+                    <div className="stat-value" style={{ fontSize: 16 }}>{fmt(selectedSh.summary.totalDue)}</div>
+                  </div>
+                </div>
 
-              <div className="panel" style={{ marginBottom: 0 }}>
-                <div className="panel-header"><div className="panel-title">Construction Phases (Auto Carry-Forward)</div></div>
-                <div className="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Phase</th>
-                        <th className="num">Billed</th>
-                        <th className="num">Paid</th>
-                        <th className="num">Carried Due</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {selectedSh.summary.phaseBreakdown.map((pb) => (
-                        <tr key={pb.phaseId}>
-                          <td>{pb.phaseName}</td>
-                          <td className="num">{fmt(pb.bill)}</td>
-                          <td className="num text-green">{fmt(pb.paid)}</td>
-                          <td className="num">{pb.due > 0 ? <span className="text-red">{fmt(pb.due)}</span> : '৳ 0'}</td>
+                <div className="panel" style={{ marginBottom: 4 }}>
+                  <div className="panel-header"><div className="panel-title">Land Share Holdings</div></div>
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Project</th>
+                          <th className="num">Shares</th>
+                          <th>Schedule</th>
+                          <th className="num">Paid</th>
+                          <th className="num">Due</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {selectedSh.holdings.map((h) => {
+                          const landName = lands.find((l) => l.id === h.landId)?.name || '-';
+                          const due = Math.max(0, h.totalPrice - h.paid);
+                          return (
+                            <tr key={h.id}>
+                              <td>{landName}</td>
+                              <td className="num">{h.shares}</td>
+                              <td className="text-muted">{h.schedule}</td>
+                              <td className="num text-green">{fmt(h.paid)}</td>
+                              <td className="num">{due > 0 ? <span className="text-red">{fmt(due)}</span> : '৳ 0'}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
-              </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 6, fontWeight: 700 }}>
-                <span>Total Combined Due:</span>
-                <span className={selectedSh.summary.totalDue > 0 ? 'text-red' : 'text-green'}>
-                  {fmt(selectedSh.summary.totalDue)}
-                </span>
+                <div className="panel" style={{ marginBottom: 4 }}>
+                  <div className="panel-header"><div className="panel-title">Construction Phases (Auto Carry-Forward)</div></div>
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Phase</th>
+                          <th className="num">Billed</th>
+                          <th className="num">Paid</th>
+                          <th className="num">Carried Due</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {selectedSh.summary.phaseBreakdown.map((pb) => (
+                          <tr key={pb.phaseId}>
+                            <td>{pb.phaseName}</td>
+                            <td className="num">{fmt(pb.bill)}</td>
+                            <td className="num text-green">{fmt(pb.paid)}</td>
+                            <td className="num">{pb.due > 0 ? <span className="text-red">{fmt(pb.due)}</span> : '৳ 0'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div className="panel" style={{ marginBottom: 0 }}>
+                  <div className="panel-header">
+                    <div className="panel-title">Payment History (Date & Phase Wise)</div>
+                  </div>
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Date</th>
+                          <th>Project</th>
+                          <th>Phase / Account</th>
+                          <th>Note</th>
+                          <th className="num">Amount Paid</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {history.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="text-muted" style={{ textAlign: 'center', padding: 12 }}>
+                              No payments recorded yet.
+                            </td>
+                          </tr>
+                        ) : (
+                          history.map((h) => (
+                            <tr key={h.id}>
+                              <td className="text-muted">{h.date}</td>
+                              <td>{h.project}</td>
+                              <td><strong>{h.phaseOrType}</strong></td>
+                              <td className="text-muted">{h.note}</td>
+                              <td className="num text-green">+{fmt(h.amount)}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {paySh && (
         <div className="modal-backdrop">

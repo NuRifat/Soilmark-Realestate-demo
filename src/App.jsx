@@ -23,6 +23,7 @@ import {
   INITIAL_SALES_TARGETS,
   INITIAL_PHASES,
   INITIAL_PHASE_PAYMENTS,
+  INITIAL_LAND_PAYMENTS,
   INITIAL_SUPPLIERS,
   INITIAL_MATERIALS,
   INITIAL_SUPPLIER_PAYMENTS,
@@ -44,7 +45,7 @@ import CrmView from './components/CrmView';
 import RolesView from './components/RolesView';
 import ActivityView from './components/ActivityView';
 
-const STORAGE_KEY = 'soilmark_data_v3';
+const STORAGE_KEY = 'soilmark_data_v4';
 
 const ICONS = {
   dashboard: LayoutDashboard,
@@ -75,6 +76,7 @@ function getInitialState() {
     salesTargets: INITIAL_SALES_TARGETS,
     phases: INITIAL_PHASES,
     phasePayments: INITIAL_PHASE_PAYMENTS,
+    landPayments: INITIAL_LAND_PAYMENTS,
     suppliers: INITIAL_SUPPLIERS,
     materials: INITIAL_MATERIALS,
     supplierPayments: INITIAL_SUPPLIER_PAYMENTS,
@@ -142,6 +144,7 @@ export default function App() {
       salesTargets: INITIAL_SALES_TARGETS,
       phases: INITIAL_PHASES,
       phasePayments: INITIAL_PHASE_PAYMENTS,
+      landPayments: INITIAL_LAND_PAYMENTS,
       suppliers: INITIAL_SUPPLIERS,
       materials: INITIAL_MATERIALS,
       supplierPayments: INITIAL_SUPPLIER_PAYMENTS,
@@ -255,9 +258,24 @@ export default function App() {
           ]
         : prev.transactions;
 
+      const nextLandPayments = paid > 0
+        ? [
+            {
+              id: 'lp' + Date.now(),
+              shareholderId: mode === 'new' ? nextShareholders[nextShareholders.length - 1].id : shareholderId,
+              landId: land.id,
+              amount: paid,
+              date: todayStr(),
+              note: `Initial payment (${shares} share${shares > 1 ? 's' : ''})`,
+            },
+            ...(prev.landPayments || []),
+          ]
+        : (prev.landPayments || []);
+
       return {
         ...prev,
         shareholders: nextShareholders,
+        landPayments: nextLandPayments,
         bankAccounts: nextBanks,
         transactions: nextTx,
         logs: [
@@ -344,9 +362,11 @@ export default function App() {
     setState((prev) => {
       let nextShareholders = prev.shareholders;
       let nextPhasePayments = prev.phasePayments;
+      let nextLandPayments = prev.landPayments || [];
       let desc = '';
 
       if (targetType === 'land') {
+        const targetHolding = shareholder.holdings.find((h) => h.id === holdingId);
         nextShareholders = prev.shareholders.map((sh) => {
           if (sh.id !== shareholder.id) return sh;
           return {
@@ -356,6 +376,19 @@ export default function App() {
             ),
           };
         });
+        if (targetHolding) {
+          nextLandPayments = [
+            {
+              id: 'lp' + Date.now(),
+              shareholderId: shareholder.id,
+              landId: targetHolding.landId,
+              amount,
+              date: todayStr(),
+              note: 'Installment payment',
+            },
+            ...nextLandPayments,
+          ];
+        }
         desc = `${shareholder.name} — Land Share Payment`;
       } else {
         const ph = prev.phases.find((p) => p.id === phaseId);
@@ -393,6 +426,7 @@ export default function App() {
         ...prev,
         shareholders: nextShareholders,
         phasePayments: nextPhasePayments,
+        landPayments: nextLandPayments,
         bankAccounts: nextBanks,
         transactions: nextTx,
         logs: [makeLog('Payment Collected', `Collected ${fmt(amount)} from ${desc}`), ...prev.logs],
@@ -400,12 +434,13 @@ export default function App() {
     });
   };
 
-  const handleAddPhase = ({ landId, name, perShareBill, otherExpense }) => {
+  const handleAddPhase = ({ landId, name, estimatedCost, perShareBill, otherExpense }) => {
     const id = 'p' + Date.now();
     const newPhase = {
       id,
       landId,
       name,
+      estimatedCost: estimatedCost || 0,
       perShareBill,
       otherExpense,
       status: 'Billed',
@@ -662,6 +697,9 @@ export default function App() {
               users={state.users}
               phases={state.phases}
               phasePayments={state.phasePayments}
+              landPayments={state.landPayments}
+              materials={state.materials}
+              suppliers={state.suppliers}
               bankAccounts={state.bankAccounts}
               canEdit={currentRole.id === 'admin' || currentRole.id === 'accountant'}
               onAddLand={handleAddLand}
@@ -677,6 +715,7 @@ export default function App() {
               shareholders={state.shareholders}
               phases={state.phases}
               phasePayments={state.phasePayments}
+              landPayments={state.landPayments}
               bankAccounts={state.bankAccounts}
               onRecordPayment={handleRecordPayment}
             />
