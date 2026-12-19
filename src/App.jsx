@@ -32,6 +32,7 @@ import {
   INITIAL_BANK_ACCOUNTS,
   INITIAL_TRANSACTIONS,
   INITIAL_LEADS,
+  INITIAL_READY_FLATS,
   INITIAL_ACTIVITY_LOG,
 } from './data/demoData';
 import { fmt, todayStr, nowTimeStr } from './utils/calculations';
@@ -85,6 +86,7 @@ function getInitialState() {
     bankAccounts: INITIAL_BANK_ACCOUNTS,
     transactions: INITIAL_TRANSACTIONS,
     leads: INITIAL_LEADS,
+    readyFlats: INITIAL_READY_FLATS,
     logs: INITIAL_ACTIVITY_LOG,
   };
 }
@@ -154,6 +156,7 @@ export default function App() {
       bankAccounts: INITIAL_BANK_ACCOUNTS,
       transactions: INITIAL_TRANSACTIONS,
       leads: INITIAL_LEADS,
+      readyFlats: INITIAL_READY_FLATS,
       logs: INITIAL_ACTIVITY_LOG,
     });
     setCurrentUserId('u1');
@@ -437,24 +440,72 @@ export default function App() {
     });
   };
 
-  const handleAddPhase = ({ landId, name, estimatedCost, perShareBill, otherExpense }) => {
+  const handleAddPhase = ({ landId, name, estimatedCost, perShareBill, otherExpense, status, details }) => {
     const id = 'p' + Date.now();
     const newPhase = {
       id,
       landId,
       name,
       estimatedCost: estimatedCost || 0,
-      perShareBill,
-      otherExpense,
-      status: 'Billed',
+      perShareBill: perShareBill || 0,
+      otherExpense: otherExpense || 0,
+      status: status || 'Billed',
+      details: details || '',
       date: todayStr(),
     };
     setState((prev) => ({
       ...prev,
       phases: [...prev.phases, newPhase],
-      logs: [makeLog('Phase Billed', `${name} (${fmt(perShareBill)}/share)`), ...prev.logs],
+      logs: [makeLog('Phase Added', `${name} (Est: ${fmt(estimatedCost || 0)})`), ...prev.logs],
     }));
     return id;
+  };
+
+  const handleAddReadyFlat = (flatData) => {
+    const newFlat = {
+      id: 'rf' + Date.now(),
+      ...flatData,
+      buyerName: flatData.buyerName || '',
+      buyerPhone: flatData.buyerPhone || '',
+    };
+    setState((prev) => ({
+      ...prev,
+      readyFlats: [newFlat, ...(prev.readyFlats || INITIAL_READY_FLATS)],
+      logs: [
+        makeLog('Ready Flat Added', `${flatData.buildingName} — Flat ${flatData.unitCode} (${flatData.location})`),
+        ...prev.logs,
+      ],
+    }));
+  };
+
+  const handleSellReadyFlat = ({ flat, buyerName, buyerPhone, paid, accountId }) => {
+    setState((prev) => ({
+      ...prev,
+      readyFlats: (prev.readyFlats || INITIAL_READY_FLATS).map((rf) =>
+        rf.id === flat.id ? { ...rf, status: 'Sold', buyerName, buyerPhone } : rf
+      ),
+      bankAccounts: prev.bankAccounts.map((b) =>
+        b.id === accountId ? { ...b, balance: b.balance + paid } : b
+      ),
+      transactions: paid > 0
+        ? [
+            {
+              id: 't' + Date.now(),
+              accountId,
+              type: 'Credit',
+              category: 'Ready Flat Sale',
+              description: `${buyerName} — ${flat.buildingName} Flat ${flat.unitCode}`,
+              amount: paid,
+              date: todayStr(),
+            },
+            ...prev.transactions,
+          ]
+        : prev.transactions,
+      logs: [
+        makeLog('Ready Flat Sold', `Sold ${flat.buildingName} Flat ${flat.unitCode} to ${buyerName}`),
+        ...prev.logs,
+      ],
+    }));
   };
 
   const handleAddMaterial = ({ phaseId, supplierId, item, qty, unit, unitCost }) => {
@@ -729,6 +780,7 @@ export default function App() {
           {activeTab === 'lands' && (
             <LandsView
               lands={state.lands}
+              readyFlats={state.readyFlats || INITIAL_READY_FLATS}
               shareholders={state.shareholders}
               companyFlatSales={state.companyFlatSales}
               users={state.users}
@@ -740,6 +792,9 @@ export default function App() {
               bankAccounts={state.bankAccounts}
               canEdit={currentRole.id === 'admin' || currentRole.id === 'accountant'}
               onAddLand={handleAddLand}
+              onAddPhase={handleAddPhase}
+              onAddReadyFlat={handleAddReadyFlat}
+              onSellReadyFlat={handleSellReadyFlat}
               onSellShare={handleSellShare}
               onSellCompanyFlat={handleSellCompanyFlat}
               onUpdateProjectStage={handleUpdateProjectStage}
